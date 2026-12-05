@@ -19,6 +19,24 @@ _TODO: install, evaluate, train and dashboard commands._ Full setup in [SETUP.md
 - Demo (3-5 min): _TODO_
 - Technical walkthrough (5-10 min): _TODO_
 
+## Method
+
+**Environment.** CityLearn 3.9.3, CityLearn Challenge 2022 phase 1 data (5 buildings with
+solar panels and batteries). One central agent controls all 5 batteries, one action per hour.
+
+**Learner.** PPO (Stable-Baselines3), an actor-critic method: the actor chooses battery
+actions and the critic predicts future reward to reduce learning noise. Rewards are
+normalized (VecNormalize).
+
+**Reward.** Our own cost+carbon reward: −grid import × (price / mean price + carbon / mean
+carbon). CityLearn's default reward ignores price and carbon, and PPO trained on it matched
+no-control (see docs/experiments.md).
+
+**Residual RL.** Pure PPO plateaued near no-control (score ≈ 0.99). So the policy outputs a
+bounded correction to CityLearn's rule-based controller: action = RBC + 0.5 × PPO
+(residual policy learning; Silver et al. 2018, Johannink et al. 2019). Learning starts at
+the RBC's score (0.877), and we credit RL only for improvement beyond it.
+
 ## Evaluation
 
 All policies are run for one simulated year (8,759 hourly steps) on the CityLearn Challenge 2022 `phase_1` homes (5 homes, Fontana, CA) with CityLearn 3.9.3, and scored with the challenge's metrics. Each metric is normalized to the same homes with no battery control (1.0 = no change; lower is better):

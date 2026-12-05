@@ -6,3 +6,4 @@ lightgbm
 pandas
 matplotlib
 streamlit
+matplotlib
