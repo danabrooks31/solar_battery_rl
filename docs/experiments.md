@@ -81,3 +81,4 @@ the RBC), rollout collection with running reward scaling, GAE (γ 0.99, λ 0.95)
 clipped PPO update (10 epochs, minibatch 64, clip 0.2, grad-norm 0.5), matching SB3's
 defaults. 2-year check: 0.880 (≈ RBC, as expected with little training); first-year reward
 −58,024 vs SB3's ≈ −58,000 at the same settings, so the implementations behave alike.
+- Eval-mode check on P2 (src/check_eval_mode.py): zero 0.877, mean 0.904, sample 0.933. Clipping hypothesis rejected; exploration noise costs ~3k reward/yr and likely swamps the small correction's signal.
