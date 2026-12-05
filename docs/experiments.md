@@ -1,9 +1,11 @@
-# Experiment log
+\# Experiment log
 
 All runs: CityLearn 3.9.3, citylearn_challenge_2022_phase_1, central agent (5 batteries),
-SB3 PPO defaults unless noted, eval = 1 deterministic year, seed 0.
+eval = 1 deterministic year (no exploration noise), seed 0.
 Score = (C + G) / 2, normalized to no-control = 1.0, lower is better.
 Targets: no-control 1.000, rule-based (RBC) 0.877.
+
+## SB3 PPO runs
 
 | # | Change | Episodes | C | G | D | Score | Time |
 |---|--------|----------|---|---|---|-------|------|
@@ -12,7 +14,17 @@ Targets: no-control 1.000, rule-based (RBC) 0.877.
 | 3 | + cost+carbon reward | 20 | 0.986 | 1.001 | 1.010 | 0.993 | 3:23 |
 | 4 | run 3, longer | 100 | 0.993 | 1.007 | 1.029 | 1.000 | 17:05 |
 | 5 | run 4 + log_std_init −1 | 100 | 0.970 | 1.014 | 1.047 | 0.992 | 17:06 |
-| 6 | run 5 + residual on RBC (scale 0.5) | 50 | | | | | |
+| 6 | run 5 + residual on RBC (scale 0.5, lr 3e-4) | 50 | 0.904 | 0.952 | 1.066 | 0.928 | 11:28 |
+| 7 | residual, scale 0.2, lr 3e-4 | 50 | 0.876 | 0.919 | 1.067 | 0.897 | |
+| 8 | residual, scale 0.2, lr 1e-4 | 50 | 0.873 | 0.915 | 1.054 | 0.894 | |
+| 9 | run 8, longer | 200 | 0.885 | 0.927 | 1.056 | 0.906 | 44:49 |
+
+## Custom PPO runs (src/ppo.py + src/train_ppo.py)
+
+| # | Change | Episodes | C | G | D | Score | Time |
+|---|--------|----------|---|---|---|-------|------|
+| P1 | quick check: residual, scale 0.2, lr 3e-4 | 2 | 0.864 | 0.895 | 1.045 | 0.880 | |
+| P2 | same settings as SB3 run 8 (scale 0.2, lr 1e-4) | 50 | | | | | |
 
 ## Notes
 
@@ -27,30 +39,45 @@ Cause: CityLearn's default reward = −sum(max(net consumption, 0)), which has n
 price or carbon term, so it can't reward shifting load out of the 4–8 pm peak.
 
 **Run 3.** Custom reward: −grid import × (price/mean price + carbon/mean carbon).
-First cost gain (C 0.986). Still improving at the end (std 0.56), so train longer.
-Carbon unchanged; D slightly worse.
+First cost gain (C 0.986). Carbon unchanged; D slightly worse.
 
 **Exploration.** PPO explores with Gaussian noise whose std is learned, not a fixed
 ε schedule. Runs 4 vs 5 ablate its starting value (log_std_init 0 → std 1.0, vs −1 → std 0.37).
 
-**Runs 4–5.** 5× more training didn't help: training reward flattened over the last
-~30 years in both runs (≈ −67k and ≈ −65k). Starting with less noise (std 0.37) cut
-cost more (C 0.970 vs 0.993) but made carbon and grid shape worse (G 1.014, D 1.047).
-Late training was unstable: approx_kl 0.03–0.04 and clip_fraction ≈ 0.3, about 2× earlier
-runs, so the learning rate may be too high. Conclusion: PPO from scratch settles near
-no-control and can't find the RBC's daily schedule on its own.
-5× more training didn't beat no-control in the test score (1.000 and 0.992). Note: SB3's
+**Runs 4–5.** 5× more training didn't beat no-control in the test score (1.000 and 0.992).
+Starting with less noise cut cost more (C 0.970 vs 0.993) but made carbon and grid shape
+worse (G 1.014, D 1.047). Late training was unstable (approx_kl 0.03–0.04). Note: SB3's
 ep_rew_mean is a 100-episode moving average, so in these 100-episode runs it is a
 cumulative average and looks flatter than the true learning curve (fixed for later runs
 with stats_window_size=5). Figure: docs/figures/std_ablation.png.
+Conclusion: PPO from scratch settles near no-control and can't find the RBC's schedule.
 
-**Next: residual RL.** Action = RBCBasicPolicy action + 0.5 × PPO correction
-(residual policy learning: Silver et al. 2018; Johannink et al. 2019). A zero
-correction reproduces the RBC (0.877), so PPO only has to learn improvements.
+**Residual RL.** Action = RBCBasicPolicy action + scale × PPO correction (residual policy
+learning: Silver et al. 2018; Johannink et al. 2019). Sanity check (src/check_residual.py):
+zero correction gives C 0.861, G 0.893, D 1.045, score 0.877, identical to the RBC.
 
-**Run 6 plan.**
-- Sanity check (src/check_residual.py): zero correction should reproduce the RBC,
-  score ≈ 0.877 (C ≈ 0.861, G ≈ 0.893). If not, the wrapper is wrong — fix before training.
-- Hypothesis: residual PPO (cost+carbon reward, log_std_init −1, scale 0.5, 50 episodes)
-  scores below 0.877, i.e., RL improves on the rule.
-- If it doesn't beat 0.877: try a smaller scale (0.2) or a lower learning rate (approx_kl was high).
+**Run 6.** Hypothesis (residual PPO < 0.877) failed: 0.928. Diagnosis
+(src/compare_reward.py), one year on the cost+carbon reward: RBC −54,098 (0.877) vs
+residual PPO −56,587 (0.928). The agent is worse on its own reward too, so reward and
+score agree; the failure is optimization (corrections too large, approx_kl ≈ 0.02–0.027).
+
+**Runs 7–8.** Shrinking the correction scale 0.5 → 0.2 cut the damage (0.928 → 0.897); a
+lower learning rate added little (0.894, within single-seed noise). Learning curves
+(docs/figures/residual_runs.png): both still improve slowly (≈ −58k → −57k over 50 years)
+but stay ≈ 5% below the RBC's −54,098. Even small exploration noise around the rule
+(±0.07) costs ≈ 4,000 reward per year: the RBC's timing is sensitive, so exploring around
+it is expensive. (Run 6's curve uses the old 100-episode average, so its shape isn't comparable.)
+
+**Run 9.** 4× longer training made the test score worse (0.906 vs 0.894), even though the
+training reward kept improving (≈ −55,800 at the end, close to the RBC's −54,098).
+Reward-vs-score check on this model: TBD.
+Bookkeeping: runs 8 and 9 shared a run name (no episode count), so run 9 overwrote run 8's
+model and CSV log. Run 8's score and curve were recorded before. Run names now include
+`_ep{episodes}`; run 9's files were renamed to `..._ep200_seed0`.
+
+**Custom PPO (P1).** Written from scratch in four tested pieces: actor-critic networks
+(LayerNorm + tanh, learned log-std, small last-layer init so residual training starts at
+the RBC), rollout collection with running reward scaling, GAE (γ 0.99, λ 0.95), and the
+clipped PPO update (10 epochs, minibatch 64, clip 0.2, grad-norm 0.5), matching SB3's
+defaults. 2-year check: 0.880 (≈ RBC, as expected with little training); first-year reward
+−58,024 vs SB3's ≈ −58,000 at the same settings, so the implementations behave alike.
