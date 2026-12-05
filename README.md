@@ -49,7 +49,7 @@ All policies are run for one simulated year (8,759 hourly steps) on the CityLear
 | Policy | C (cost) | G (carbon) | D (grid) | Score |
 | --- | --- | --- | --- | --- |
 | No control | 1.000 | 1.000 | 1.000 | 1.000 |
-| Random | <C> | <G> | <D> | <score> |
+| Random (seed 0) | 1.819 | 1.890 | 4.534 | 1.854 |
 | Rule-based (CityLearn RBCBasicPolicy) | 0.861 | 0.893 | 1.045 | 0.877 |
 | SB3 PPO | _TODO_ | | | |
 | Custom PPO | _TODO_ | | | |
