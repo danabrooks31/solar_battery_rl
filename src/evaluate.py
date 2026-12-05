@@ -1,0 +1,24 @@
+"""Run one full-year CityLearn episode with any policy and score it (2022 challenge metrics)."""
+from citylearn.citylearn import CityLearnEnv
+
+DEFAULT_DATASET = "citylearn_challenge_2022_phase_1"
+
+
+def make_env(dataset=DEFAULT_DATASET):
+    return CityLearnEnv(dataset, interface="flat", render_mode="none")
+
+
+def run_episode(env, policy, seed=0):
+    obs, info = env.reset(seed=seed)
+    terminated = truncated = False
+    while not (terminated or truncated):
+        actions = policy(obs)
+        obs, rewards, terminated, truncated, info = env.step(actions)
+    return env.evaluate()
+
+
+def score(kpis):
+    district = kpis[kpis["level"] == "district"].set_index("cost_function")["value"]
+    c = float(district["cost_total"])
+    g = float(district["carbon_emissions_total"])
+    return {"C": c, "G": g, "score": (c + g) / 2}
