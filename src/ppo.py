@@ -110,6 +110,42 @@ def compute_gae(batch, last_val, gamma=0.99, lam=0.95):
     batch["ret"] = adv + val
     return batch
 
+
+def ppo_update(net, optimizer, batch, epochs=10, minibatch_size=64, clip=0.2, vf_coef=0.5, ent_coef=0.0, max_grad_norm=0.5):
+    """PPO clipped-objective update (Schulman et al. 2017). Returns average training stats."""
+    n = len(batch["rew"])
+    adv = (batch["adv"] - batch["adv"].mean()) / (batch["adv"].std() + 1e-8)
+    stats = {"policy_loss": [], "value_loss": [], "entropy": [], "approx_kl": [], "clip_frac": []}
+    for _ in range(epochs):
+        idx = torch.randperm(n)
+        for start in range(0, n, minibatch_size):
+            mb = idx[start:start + minibatch_size]
+            d = net.dist(batch["obs"][mb])
+            new_logp = d.log_prob(batch["act"][mb]).sum(-1)
+            log_ratio = new_logp - batch["logp"][mb]
+            ratio = torch.exp(log_ratio)
+
+            unclipped = ratio * adv[mb]
+            clipped = torch.clamp(ratio, 1 - clip, 1 + clip) * adv[mb]
+            policy_loss = -torch.min(unclipped, clipped).mean()
+            value_loss = ((net.value(batch["obs"][mb]) - batch["ret"][mb]) ** 2).mean()
+            entropy = d.entropy().sum(-1).mean()
+            loss = policy_loss + vf_coef * value_loss - ent_coef * entropy
+
+            optimizer.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(net.parameters(), max_grad_norm)
+            optimizer.step()
+
+            with torch.no_grad():
+                stats["policy_loss"].append(policy_loss.item())
+                stats["value_loss"].append(value_loss.item())
+                stats["entropy"].append(entropy.item())
+                stats["approx_kl"].append(((ratio - 1) - log_ratio).mean().item())
+                stats["clip_frac"].append(((ratio - 1).abs() > clip).float().mean().item())
+    return {k: float(np.mean(v)) for k, v in stats.items()}
+
+
 if __name__ == "__main__":
     from stable_baselines3.common.monitor import Monitor
     from train_sb3 import make_sb3_env
@@ -118,11 +154,11 @@ if __name__ == "__main__":
     env = Monitor(make_sb3_env(reward="costcarbon", residual=True, scale=0.2))
     obs, _ = env.reset(seed=0)
     net = ActorCritic(env.observation_space.shape[0], env.action_space.shape[0])
-    batch, last_val, obs, finished = collect_rollout(env, net, obs, 2048, RewardScaler())
-    batch = compute_gae(batch, last_val)
-    for k, v in batch.items():
-        print(f"{k:5s} shape={tuple(v.shape)}")
-    print(f"scaled reward mean={batch['rew'].mean():.3f} std={batch['rew'].std():.3f}")
-    print(f"advantage mean={batch['adv'].mean():.3f} std={batch['adv'].std():.3f}")
-    print("episodes finished:", finished)
+    optimizer = torch.optim.Adam(net.parameters(), lr=3e-4)
+    scaler = RewardScaler()
+    for it in range(3):
+        batch, last_val, obs, finished = collect_rollout(env, net, obs, 2048, scaler)
+        batch = compute_gae(batch, last_val)
+        s = ppo_update(net, optimizer, batch)
+        print(f"iter {it}: " + "  ".join(f"{k}={v:.4f}" for k, v in s.items()))
     env.close()
