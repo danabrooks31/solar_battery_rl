@@ -1,4 +1,7 @@
-"""Train Stable-Baselines3 PPO on CityLearn and score it with the 2022 challenge metrics."""
+"""Train Stable-Baselines3 PPO on CityLearn and score it with the 2022 challenge metrics.
+
+Options: reward (default or cost+carbon), initial exploration noise, and residual RL
+on top of CityLearn's rule-based controller."""
 import argparse
 
 from citylearn.citylearn import CityLearnEnv
@@ -7,14 +10,15 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.logger import configure
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
-from rewards import CostCarbonReward
-
 
 from evaluate import DEFAULT_DATASET, score
+from residual import ResidualRBCWrapper  # NEW
+from rewards import CostCarbonReward
 
 STEPS_PER_YEAR = 8759
 
-def make_sb3_env(dataset=DEFAULT_DATASET, reward="default"):
+
+def make_sb3_env(dataset=DEFAULT_DATASET, reward="default", residual=False):  # NEW: residual input
     env = CityLearnEnv(dataset, central_agent=True)
     if reward == "costcarbon":
         b = env.buildings[0]
@@ -23,13 +27,15 @@ def make_sb3_env(dataset=DEFAULT_DATASET, reward="default"):
             mean_price=float(b.pricing.electricity_pricing.mean()),
             mean_carbon=float(b.carbon_intensity.carbon_intensity.mean()),
         )
+    if residual:  # NEW
+        env = ResidualRBCWrapper(env)  # NEW
     env = NormalizedObservationWrapper(env)
     env = StableBaselines3Wrapper(env)
     return env
 
 
-def evaluate_model(model, dataset=DEFAULT_DATASET):
-    env = make_sb3_env(dataset)
+def evaluate_model(model, dataset=DEFAULT_DATASET, residual=False):  # NEW: residual input
+    env = make_sb3_env(dataset, residual=residual)  # NEW: test with the same setup as training
     obs, _ = env.reset(seed=0)
     done = False
     while not done:
@@ -47,10 +53,12 @@ def main():
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--reward", choices=["default", "costcarbon"], default="default")
     parser.add_argument("--log-std-init", type=float, default=0.0)
+    parser.add_argument("--residual", action="store_true")  # NEW: on/off switch
     args = parser.parse_args()
 
-    run_name = f"sb3_ppo_{args.reward}_std{args.log_std_init}_seed{args.seed}"
-    env = DummyVecEnv([lambda: Monitor(make_sb3_env(reward=args.reward))])
+    res_tag = "_res" if args.residual else ""  # NEW
+    run_name = f"sb3_ppo_{args.reward}_std{args.log_std_init}{res_tag}_seed{args.seed}"  # NEW: adds _res
+    env = DummyVecEnv([lambda: Monitor(make_sb3_env(reward=args.reward, residual=args.residual))])  # NEW
     env = VecNormalize(env, norm_obs=False, norm_reward=True, gamma=0.99)
     model = PPO("MlpPolicy", env, seed=args.seed, verbose=1, stats_window_size=5, policy_kwargs=dict(log_std_init=args.log_std_init))
     model.set_logger(configure(f"runs/{run_name}", ["stdout", "csv"]))
@@ -58,8 +66,8 @@ def main():
     model.save(f"models/{run_name}.zip")
     env.close()
 
-    r = evaluate_model(model)
-    print(f"SB3 PPO  C={r['C']:.3f} G={r['G']:.3f} D={r['D']:.3f} score={r['score']:.3f}")
+    r = evaluate_model(model, residual=args.residual)  # NEW
+    print(f"{run_name}  C={r['C']:.3f} G={r['G']:.3f} D={r['D']:.3f} score={r['score']:.3f}")  # NEW: shows run name
 
 
 if __name__ == "__main__":

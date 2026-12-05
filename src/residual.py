@@ -1,0 +1,23 @@
+"""Residual RL wrapper: final battery action = rule-based action + scaled PPO correction."""
+import gymnasium as gym
+import numpy as np
+from citylearn.agents.baseline import RBCBasicPolicy
+
+class ResidualRBCWrapper(gym.ActionWrapper):
+    """The agent's action is a correction added to RBCBasicPolicy's action.
+
+    With zero correction this behaves like the rule-based baseline (0.877), so PPO only
+    learns when to deviate from it (residual policy learning; Silver et al. 2018,
+    Johannink et al. 2019).
+    """
+
+    def __init__(self, env, scale=0.5):
+        super().__init__(env)
+        self.rbc = RBCBasicPolicy(env)
+        self.scale = scale
+
+    def action(self, action):
+        rbc_action = np.array(self.rbc.predict(self.env.unwrapped.observations)[0])
+        correction = self.scale * np.array(action[0])
+        space = self.env.action_space[0]
+        return [np.clip(rbc_action + correction, space.low, space.high)]
