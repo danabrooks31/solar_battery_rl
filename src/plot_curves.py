@@ -12,6 +12,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("runs", nargs="+")
     parser.add_argument("--out", default="docs/figures/learning_curves.png")
+    parser.add_argument("--ref", type=float, default=None)
     args = parser.parse_args()
 
     fig, ax = plt.subplots(figsize=(8, 4.5))
@@ -22,6 +23,8 @@ def main():
         ax.plot(years, df["rollout/ep_rew_mean"], label=Path(run_dir).name)
 
     ax.set_xlabel("Training years (episodes)")
+    if args.ref is not None:
+        ax.axhline(args.ref, linestyle="--", color="gray", label="RBC (no learning)")
     ax.set_ylabel("Mean episode reward (higher is better)")
     ax.legend()
     fig.tight_layout()

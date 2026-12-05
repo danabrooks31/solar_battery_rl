@@ -70,7 +70,7 @@ it is expensive. (Run 6's curve uses the old 100-episode average, so its shape i
 
 **Run 9.** 4× longer training made the test score worse (0.906 vs 0.894), even though the
 training reward kept improving (≈ −55,800 at the end, close to the RBC's −54,098).
-Reward-vs-score check on this model: TBD.
+Reward-vs-score check on this model: reward check: PPO −55,440 vs RBC −54,098 (PPO worse on reward and score, so optimization failure, not reward misalignment)
 Bookkeeping: runs 8 and 9 shared a run name (no episode count), so run 9 overwrote run 8's
 model and CSV log. Run 8's score and curve were recorded before. Run names now include
 `_ep{episodes}`; run 9's files were renamed to `..._ep200_seed0`.
