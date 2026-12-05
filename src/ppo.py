@@ -9,6 +9,8 @@ and debugged by Dana Brooks.
 import torch
 import torch.nn as nn
 from torch.distributions import Normal
+import numpy as np
+
 
 
 def mlp(in_dim, out_dim, hidden=64):
@@ -39,17 +41,88 @@ class ActorCritic(nn.Module):
         return self.critic(obs).squeeze(-1)
 
 
+class RewardScaler:
+    """Divide rewards by a running std of the discounted return (same idea as SB3's VecNormalize)."""
+
+    def __init__(self, gamma=0.99):
+        self.gamma = gamma
+        self.ret = 0.0
+        self.count = 1e-4
+        self.mean = 0.0
+        self.var = 1.0
+
+    def __call__(self, reward, done):
+        self.ret = self.ret * self.gamma + reward
+        self.count += 1
+        delta = self.ret - self.mean
+        self.mean += delta / self.count
+        self.var += (delta * (self.ret - self.mean) - self.var) / self.count
+        if done:
+            self.ret = 0.0
+        return float(np.clip(reward / (np.sqrt(self.var) + 1e-8), -10, 10))
+
+
+def collect_rollout(env, net, obs, n_steps, scaler):
+    """Play n_steps with the current policy and record everything PPO needs."""
+    buf = {k: [] for k in ["obs", "act", "logp", "val", "rew", "done"]}
+    finished = []
+    for _ in range(n_steps):
+        obs_t = torch.as_tensor(obs, dtype=torch.float32)
+        with torch.no_grad():
+            d = net.dist(obs_t)
+            act = d.sample()
+            logp = d.log_prob(act).sum()
+            val = net.value(obs_t)
+        env_act = np.clip(act.numpy(), env.action_space.low, env.action_space.high)
+        next_obs, reward, terminated, truncated, info = env.step(env_act)
+        done = terminated or truncated
+        buf["obs"].append(obs_t)
+        buf["act"].append(act)
+        buf["logp"].append(logp)
+        buf["val"].append(val)
+        buf["rew"].append(scaler(float(reward), done))
+        buf["done"].append(float(done))
+        if done:
+            finished.append(info["episode"]["r"])
+            next_obs, _ = env.reset()
+        obs = next_obs
+    with torch.no_grad():
+        last_val = net.value(torch.as_tensor(obs, dtype=torch.float32))
+    batch = {k: torch.stack(buf[k]) for k in ["obs", "act", "logp", "val"]}
+    batch["rew"] = torch.tensor(buf["rew"], dtype=torch.float32)
+    batch["done"] = torch.tensor(buf["done"], dtype=torch.float32)
+    return batch, last_val, obs, finished
+
+
+def compute_gae(batch, last_val, gamma=0.99, lam=0.95):
+    """Generalized Advantage Estimation: how much better each action did than the critic expected."""
+    rew, val, done = batch["rew"], batch["val"], batch["done"]
+    n = len(rew)
+    adv = torch.zeros(n)
+    next_adv = 0.0
+    for t in reversed(range(n)):
+        next_val = last_val if t == n - 1 else val[t + 1]
+        not_done = 1.0 - done[t]
+        delta = rew[t] + gamma * next_val * not_done - val[t]
+        next_adv = delta + gamma * lam * not_done * next_adv
+        adv[t] = next_adv
+    batch["adv"] = adv
+    batch["ret"] = adv + val
+    return batch
+
 if __name__ == "__main__":
+    from stable_baselines3.common.monitor import Monitor
     from train_sb3 import make_sb3_env
 
-    env = make_sb3_env(reward="costcarbon", residual=True, scale=0.2)
+    torch.manual_seed(0)
+    env = Monitor(make_sb3_env(reward="costcarbon", residual=True, scale=0.2))
     obs, _ = env.reset(seed=0)
     net = ActorCritic(env.observation_space.shape[0], env.action_space.shape[0])
-    obs_t = torch.as_tensor(obs, dtype=torch.float32)
-    d = net.dist(obs_t)
-    action = d.sample()
-    print("obs shape:", tuple(obs_t.shape))
-    print("action shape:", tuple(action.shape), "first values:", action[:3].tolist())
-    print("log prob:", d.log_prob(action).sum().item())
-    print("value:", net.value(obs_t).item())
+    batch, last_val, obs, finished = collect_rollout(env, net, obs, 2048, RewardScaler())
+    batch = compute_gae(batch, last_val)
+    for k, v in batch.items():
+        print(f"{k:5s} shape={tuple(v.shape)}")
+    print(f"scaled reward mean={batch['rew'].mean():.3f} std={batch['rew'].std():.3f}")
+    print(f"advantage mean={batch['adv'].mean():.3f} std={batch['adv'].std():.3f}")
+    print("episodes finished:", finished)
     env.close()
