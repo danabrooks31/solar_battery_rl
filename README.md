@@ -21,18 +21,25 @@ _TODO: install, evaluate, train and dashboard commands._ Full setup in [SETUP.md
 
 ## Evaluation
 
-Score = mean of normalized electricity cost (C) and carbon emissions (G); 1.0 = no battery control, lower is better. Trained on phase_1 homes, tested on unseen phase_3 homes.
+All policies are run for one simulated year (8,759 hourly steps) on the CityLearn Challenge 2022 `phase_1` homes (5 homes, Fontana, CA) with CityLearn 3.9.3, and scored with the challenge's metrics. Each metric is normalized to the same homes with no battery control (1.0 = no change; lower is better):
+
+- **C (cost):** total electricity cost
+- **G (carbon):** total grid carbon emissions
+- **D (grid):** mean of ramping and monthly (1 − load factor), i.e. how spiky grid demand is
+- **Score:** (C + G) / 2, the 2022 challenge score
 
 | Policy | C (cost) | G (carbon) | D (grid) | Score |
 | --- | --- | --- | --- | --- |
 | No control | 1.000 | 1.000 | 1.000 | 1.000 |
-| Random | 1.811 | 1.874 | | 1.843 |
-| Rule-based (CityLearn RBCBasicPolicy) | 0.861 | 0.893 | | 0.877 |
+| Random | <C> | <G> | <D> | <score> |
+| Rule-based (CityLearn RBCBasicPolicy) | 0.861 | 0.893 | 1.045 | 0.877 |
 | SB3 PPO | _TODO_ | | | |
 | Custom PPO | _TODO_ | | | |
 | Custom PPO + forecaster | _TODO_ | | | |
-| Challenge participant median ([Nweye et al. 2023](https://proceedings.mlr.press/v220/nweye23a/nweye23a.pdf)) | 0.792 | 0.940 | 0.996 | 0.907 |
+| 2022 participant median ([Nweye et al. 2023](https://proceedings.mlr.press/v220/nweye23a/nweye23a.pdf)) | 0.792 | 0.940 | 0.996 | 0.907 |
 
+**Key findings so far**
+- The rule-based controller cuts cost 14% and carbon 11%, but makes grid demand spikier (D = 1.045). Our RL agent aims to beat its score of 0.877 while keeping D below 1.0.
+- The rule-based score (0.877) already beats the 2022 participant median (0.907). That comparison is approximate (CityLearn 3.9.3 vs. 1.3.6 used in the challenge, and training homes vs. held-out homes), so the main target is the rule-based controller.
 
-
-Note: the rule-based controller (0.877) already scores better than the 2022 participant median (0.907). That comparison is approximate (CityLearn 3.9.3 vs. 1.3.6 used in the challenge, and training homes vs. held-out homes), so the main target for the RL agent is to beat the rule-based controller.
+Raw results: [`docs/baseline_results.json`](docs/baseline_results.json). Data notes: [`docs/data_notes.md`](docs/data_notes.md).

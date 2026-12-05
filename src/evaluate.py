@@ -21,4 +21,7 @@ def score(kpis):
     district = kpis[kpis["level"] == "district"].set_index("cost_function")["value"]
     c = float(district["cost_total"])
     g = float(district["carbon_emissions_total"])
-    return {"C": c, "G": g, "score": (c + g) / 2}
+    ramping = float(district["ramping_average"])
+    load_factor = float(district["monthly_one_minus_load_factor_average"])
+    d = (ramping + load_factor) / 2
+    return {"C": c, "G": g, "D": d, "score": (c + g) / 2}
