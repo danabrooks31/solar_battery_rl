@@ -1,0 +1,8 @@
+citylearn[rl]>=3.9
+stable-baselines3>=2.4
+gymnasium
+torch
+lightgbm
+pandas
+matplotlib
+streamlit
