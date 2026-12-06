@@ -10,6 +10,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.logger import configure
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+from rewards import CostCarbonReward, CostCarbonRampReward
 
 from evaluate import DEFAULT_DATASET, score
 from residual import ResidualRBCWrapper  # NEW
@@ -18,17 +19,20 @@ from rewards import CostCarbonReward
 STEPS_PER_YEAR = 8759
 
 
-def make_sb3_env(dataset=DEFAULT_DATASET, reward="default", residual=False, scale=0.5):  # NEW: residual input
+def make_sb3_env(dataset=DEFAULT_DATASET, reward="default", residual=False, scale=0.5, ramp_weight=0.5):
     env = CityLearnEnv(dataset, central_agent=True)
-    if reward == "costcarbon":
+    if reward in ("costcarbon", "costcarbonramp"):
         b = env.buildings[0]
-        env.reward_function = CostCarbonReward(
-            env.get_metadata(),
+        means = dict(
             mean_price=float(b.pricing.electricity_pricing.mean()),
             mean_carbon=float(b.carbon_intensity.carbon_intensity.mean()),
         )
-    if residual:  # NEW
-        env = ResidualRBCWrapper(env, scale=scale)  # NEW
+        if reward == "costcarbon":
+            env.reward_function = CostCarbonReward(env.get_metadata(), **means)
+        else:
+            env.reward_function = CostCarbonRampReward(env.get_metadata(), ramp_weight=ramp_weight, **means)
+    if residual:
+        env = ResidualRBCWrapper(env, scale=scale)
     env = NormalizedObservationWrapper(env)
     env = StableBaselines3Wrapper(env)
     return env

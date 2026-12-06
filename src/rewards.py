@@ -24,3 +24,27 @@ class CostCarbonReward(RewardFunction):
         if self.central_agent:
             return [sum(reward_list)]
         return reward_list
+
+
+class CostCarbonRampReward(CostCarbonReward):
+    """Cost+carbon reward plus a penalty on district-level ramping.
+    AI attribution: designed with Claude (Anthropic) as a tutor; see ATTRIBUTION.md."""
+    def __init__(self, env_metadata, mean_price, mean_carbon, ramp_weight=0.5, **kwargs):
+        super().__init__(env_metadata, mean_price, mean_carbon, **kwargs)
+        self.ramp_weight = ramp_weight
+        self.prev_net = None
+
+    def reset(self):
+        if hasattr(super(), "reset"):
+            super().reset()
+        self.prev_net = None
+
+    def calculate(self, observations):
+        rewards = super().calculate(observations)
+        net = sum(o["net_electricity_consumption"] for o in observations)
+        ramp = 0.0 if self.prev_net is None else abs(net - self.prev_net)
+        self.prev_net = net
+        penalty = self.ramp_weight * ramp
+        if self.central_agent:
+            return [rewards[0] - penalty]
+        return [r - penalty / len(rewards) for r in rewards]

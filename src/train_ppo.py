@@ -49,16 +49,19 @@ def main():
     parser.add_argument("--scale", type=float, default=0.5)
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--lr-decay", action="store_true")
+    parser.add_argument("--reward", choices=["costcarbon", "costcarbonramp"], default="costcarbon")
+    parser.add_argument("--ramp-weight", type=float, default=0.5)
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     res_tag = f"_res{args.scale}" if args.residual else ""
     decay_tag = "_decay" if args.lr_decay else ""
-    run_name = f"ppo_costcarbon_std{args.log_std_init}{res_tag}_lr{args.lr}{decay_tag}_ep{args.episodes}_seed{args.seed}"    
+    rw_tag = f"_rw{args.ramp_weight}" if args.reward == "costcarbonramp" else ""
+    run_name = f"ppo_{args.reward}{rw_tag}_std{args.log_std_init}{res_tag}_lr{args.lr}{decay_tag}_ep{args.episodes}_seed{args.seed}"
     Path(f"runs/{run_name}").mkdir(parents=True, exist_ok=True)
 
-    env = Monitor(make_sb3_env(reward="costcarbon", residual=args.residual, scale=args.scale))
+    env = Monitor(make_sb3_env(reward=args.reward, residual=args.residual, scale=args.scale, ramp_weight=args.ramp_weight))
     obs, _ = env.reset(seed=args.seed)
     net = ActorCritic(env.observation_space.shape[0], env.action_space.shape[0], args.log_std_init)
     optimizer = torch.optim.Adam(net.parameters(), lr=args.lr)
