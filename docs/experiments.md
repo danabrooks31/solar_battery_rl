@@ -25,6 +25,8 @@ Targets: no-control 1.000, rule-based (RBC) 0.877.
 |---|--------|----------|---|---|---|-------|------|
 | P1 | quick check: residual, scale 0.2, lr 3e-4 | 2 | 0.864 | 0.895 | 1.045 | 0.880 | |
 | P2 | same settings as SB3 run 8 (scale 0.2, lr 1e-4) | 50 | | | | | |
+| P3 | custom PPO, residual 0.2, lr 1e-4 decay, log-std -2, 50 yrs | 0.864 | 0.898 | 1.041 | 0.881 | 12:12 |
+| P4 | P3 config, 150 yrs | 0.867 | 0.905 | 1.047 | 0.886 | 34:55 |
 
 ## Notes
 
@@ -82,3 +84,6 @@ clipped PPO update (10 epochs, minibatch 64, clip 0.2, grad-norm 0.5), matching 
 defaults. 2-year check: 0.880 (≈ RBC, as expected with little training); first-year reward
 −58,024 vs SB3's ≈ −58,000 at the same settings, so the implementations behave alike.
 - Eval-mode check on P2 (src/check_eval_mode.py): zero 0.877, mean 0.904, sample 0.933. Clipping hypothesis rejected; exploration noise costs ~3k reward/yr and likely swamps the small correction's signal.
+
+- P3: lower noise (std 0.13) cut the exploration cost from ~4k to ~800/yr; lr decay stopped the late drift (kl fell to ~0). Best RL so far, 0.004 above RBC.
+- P4: 3x longer training did not help (0.886 vs P3 0.881). Training reward peaked mid-run (-54,582 @ yr 107) then drifted back. Residual PPO plateaus around 0.88, about tied with RBC.
