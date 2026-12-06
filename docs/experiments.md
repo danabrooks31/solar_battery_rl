@@ -127,3 +127,23 @@ results vary by seed, so a single run is not mistaken for a real improvement.
 
 **Conclusion:** residual PPO with the cost+carbon reward matches, but does not reliably beat,
 the rule-based controller. Chosen config for later runs: scale 0.1, log std -2.5.
+
+
+## Cluster sweep 2: reward (b), cost+carbon + ramp penalty (src/sweep_ramp.sh)
+
+**What:** same config as the best sweep-1 setting (scale 0.1, log std -2.5, lr 1e-4 decay, 50 yrs),
+trained with `CostCarbonRampReward`: cost+carbon minus `ramp_weight * |district grid use change|`.
+Weights 0.5 and 1.0 (about 15% and 30% of the cost term for the RBC, from `src/check_ramp.py`), 3 seeds each.
+
+**Why:** D (ramping + load factor) is the only KPI where the RBC is worse than no control (1.045),
+and the cost+carbon reward never mentions it.
+
+| reward | seed 0 | seed 1 | seed 2 | mean | mean D |
+|---|---|---|---|---|---|
+| cost+carbon (sweep 1) | 0.880 | 0.875 | 0.878 | 0.878 | 1.042 |
+| + ramp, w = 0.5 | 0.879 | 0.875 | 0.878 | 0.877 | 1.041 |
+| + ramp, w = 1.0 | 0.879 | 0.876 | 0.879 | 0.878 | 1.041 |
+
+**Finding:** no measurable effect on the score or on D. Likely cause: with a residual scale of 0.1, the agent
+can only shift the RBC's action by 10% per hour, while most ramping comes from the RBC's fixed
+time-of-day schedule. The residual constraint that stabilizes learning also limits what reward shaping can change.
