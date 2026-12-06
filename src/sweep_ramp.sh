@@ -5,7 +5,7 @@
 #SBATCH --array=0-5
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=4G
-#SBATCH --time=01:30:00
+#SBATCH --time=02:30:00
 #SBATCH --output=logs/ramp_%A_%a.out
 
 WEIGHTS=(0.5 1.0)
