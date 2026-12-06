@@ -87,3 +87,43 @@ defaults. 2-year check: 0.880 (≈ RBC, as expected with little training); first
 
 - P3: lower noise (std 0.13) cut the exploration cost from ~4k to ~800/yr; lr decay stopped the late drift (kl fell to ~0). Best RL so far, 0.004 above RBC.
 - P4: 3x longer training did not help (0.886 vs P3 0.881). Training reward peaked mid-run (-54,582 @ yr 107) then drifted back. Residual PPO plateaus around 0.88, about tied with RBC.
+
+
+
+## Cluster sweep 1: exploration noise x correction scale x seed (Slurm job 14107335)
+
+**What:** 18 training runs of the custom PPO residual agent, run in parallel on the Duke CS cluster
+(`src/sweep.sh`, a Slurm job array). Every run used the P3 recipe (cost+carbon reward, lr 1e-4 decayed
+linearly to 0, 50 simulated years) and varied three things:
+- exploration noise `--log-std-init` in {-2.0, -2.5, -3.0} (initial action std of 0.13 / 0.08 / 0.05)
+- correction scale `--scale` in {0.1, 0.2} (max adjustment to the RBC action per hour)
+- random seed in {0, 1, 2} (different initial weights and exploration noise)
+
+Each run was scored on the same deterministic year as every other result in this file.
+
+**Why:** (a) check whether lower noise or a smaller correction beats P3, and (b) measure how much
+results vary by seed, so a single run is not mistaken for a real improvement.
+
+| noise (log std) | scale | seed 0 | seed 1 | seed 2 | mean ± std |
+|---|---|---|---|---|---|
+| -2.0 | 0.1 | 0.881 | 0.875 | 0.878 | 0.878 ± 0.003 |
+| -2.5 | 0.1 | 0.880 | 0.875 | 0.878 | 0.878 ± 0.003 |
+| -3.0 | 0.1 | 0.879 | 0.876 | 0.878 | 0.878 ± 0.002 |
+| -2.0 | 0.2 | 0.883 | 0.877 | 0.880 | 0.880 ± 0.003 |
+| -2.5 | 0.2 | 0.883 | 0.872 | 0.879 | 0.878 ± 0.006 |
+| -3.0 | 0.2 | 0.881 | 0.875 | 0.878 | 0.878 ± 0.003 |
+| **RBC (no learning)** | | | | | **0.877** |
+
+**Findings:**
+- All 18 runs score 0.872-0.883; the mean is 0.878, essentially tied with the RBC (0.877).
+  5 runs beat the RBC; the best is 0.872.
+- The seed matters more than any setting: seed 1 averages 0.875, seed 2 0.879, seed 0 0.881.
+- Noise level and scale make no consistent difference (all setting means are within 0.002 of
+  each other, smaller than the seed spread).
+- D (ramping + load factor) is 1.037-1.046, at or slightly better than the RBC's 1.045 in
+  nearly every run, even though the reward has no ramping term. This motivates reward (b).
+- The same config gave 0.881 on the Mac (P3) and 0.883 on the cluster: different hardware gives
+  slightly different floating-point results, another reason to report several seeds.
+
+**Conclusion:** residual PPO with the cost+carbon reward matches, but does not reliably beat,
+the rule-based controller. Chosen config for later runs: scale 0.1, log std -2.5.
