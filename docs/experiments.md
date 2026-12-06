@@ -147,3 +147,27 @@ and the cost+carbon reward never mentions it.
 **Finding:** no measurable effect on the score or on D. Likely cause: with a residual scale of 0.1, the agent
 can only shift the RBC's action by 10% per hour, while most ramping comes from the RBC's fixed
 time-of-day schedule. The residual constraint that stabilizes learning also limits what reward shaping can change.
+
+## Generalization: phase 2 (buildings 6-10, never used in training)
+
+Same trained model (best sweep-1 run), no retraining. Phase 3 has 7 buildings, so a central agent
+built for 5 batteries cannot run there (limitation; a shared per-building policy would be needed).
+
+| controller | phase 1 (train) | phase 2 (unseen) |
+|---|---|---|
+| No battery control | 1.000 | 1.000 |
+| Rule-based (RBC) | 0.877 | 0.871 |
+| Residual PPO (ours) | 0.872 | 0.864 |
+
+The agent beats the RBC on all three KPIs on unseen buildings, with a slightly larger margin than on its
+training buildings. Next: score all 18 sweep models on phase 2 to rule out selection bias.
+
+**Selection-bias check (`src/eval_phase2_all.py`):** all 18 sweep-1 models scored on phase 2.
+- Mean 0.870 +/- 0.003 vs RBC 0.871; 11/18 models beat the RBC.
+- The model selected on phase 1 (std -2.5, scale 0.2, seed 1) is also the best of all 18 on phase 2 (0.864).
+- All six seed-1 models are the top group on both phases, so seed-to-seed differences are real policy
+  differences that transfer to new buildings, not evaluation noise.
+- (The 19th file in the output is the 2-year cluster setup test, not a sweep run; excluded.)
+
+**Conclusion:** the method ties the RBC on average and the selected model beats it on unseen buildings
+by 0.007, on all three KPIs.

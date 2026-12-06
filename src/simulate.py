@@ -4,8 +4,8 @@ AI attribution: written with Claude (Anthropic) as a tutor; see ATTRIBUTION.md."
 import numpy as np
 import pandas as pd
 import torch
+from evaluate import DEFAULT_DATASET, score
 
-from evaluate import score
 from ppo import ActorCritic
 from train_sb3 import make_sb3_env
 
@@ -13,10 +13,9 @@ CONTROLLERS = ["No battery control", "Rule-based (RBC)", "Residual PPO (ours)"]
 BEST_MODEL = "cluster/sweep1/models/ppo_costcarbon_std-2.5_res0.2_lr0.0001_decay_ep50_seed1.pt"
 BEST_SCALE = 0.2
 
-
-def run_year(controller, model_path=BEST_MODEL, scale=BEST_SCALE):
+def run_year(controller, model_path=BEST_MODEL, scale=BEST_SCALE, dataset=DEFAULT_DATASET):
     residual = controller != "No battery control"
-    env = make_sb3_env(residual=residual, scale=scale)
+    env = make_sb3_env(dataset, residual=residual, scale=scale)
 
     net = None
     if controller == "Residual PPO (ours)":
