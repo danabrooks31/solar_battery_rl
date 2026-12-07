@@ -207,3 +207,34 @@ Full table: `docs/forecast_mae.csv`.
 - Solar is far more predictable than load (weather and sun position vs household behaviour).
 - LightGBM and the MLP are within 0.01 kWh everywhere (one seed each), so they are comparable. Trees are slightly ahead and need no feature scaling or early stopping, consistent with tree models being strong on tabular data.
 - macOS: PyTorch and LightGBM ship conflicting OpenMP libraries, so the script runs one model per call (see SETUP.md).
+
+## Oracle forecast ablation (Sun Dec 6, night)
+
+Question: would forecasts help the agent? Upper-bound test: `src/oracle.py` appends each home's TRUE net demand (load - solar) at +1, +3 and +6 h (15 extra inputs, scaled by 5 kWh) to the observation. Same config as the best model (residual 0.2, log-std -2.5, lr 1e-4 with decay, 50 years), 3 seeds, `--oracle` flag.
+
+| Seed | No forecast (sweep 1) | Perfect forecast |
+|---|---|---|
+| 0 | 0.883 | 0.881 |
+| 1 | 0.872 | 0.877 |
+| 2 | 0.879 | 0.880 |
+| Mean | 0.878 | 0.879 |
+
+No effect: the difference (0.001) is far below the seed spread (0.011). Since a perfect forecast does not help, the real LightGBM/MLP forecasts were not fed to the agent. Together with the ramp-penalty result, this points to the residual cap (not information) as the bottleneck.
+
+## Ablation summary
+
+Final system: residual PPO (RBC + 0.2 x learned correction), cost+carbon reward, log-std -2.5, lr 1e-4 with linear decay, 50 training years. Score = mean(C, G) on phase_1, lower is better (no control = 1.000, RBC = 0.877). Each row changes one piece of the final system.
+
+| Change from the final system | Score | Seeds | Effect | Source |
+|---|---|---|---|---|
+| **Final system** | **0.878** (best 0.872) | 3 | reference | sweep 1 |
+| Remove the residual (agent sets the full battery action) | 0.992-1.000 | 1 | **much worse**: no better than no control | SB3 runs 4-5 |
+| More exploration noise (log-std -1) and no LR decay | 0.904 | 1 | **worse** | custom PPO P2 vs P3 |
+| Even less noise (log-std -3 instead of -2.5) | 0.878-0.880 | 3 each | none | sweep 1 |
+| Smaller residual (scale 0.1 instead of 0.2) | 0.878-0.880 | 3 each | none | sweep 1 |
+| Add a ramp penalty to the reward (reward b) | 0.877-0.878 | 3 each | none | sweep 2 |
+| Add perfect forecasts of net demand (+1/3/6 h) | 0.879 | 3 | none | oracle test |
+| Train 3x longer (150 years) | 0.886 vs 0.881 | 1 | **worse** | P4 vs P3 |
+| Swap our PPO for Stable-Baselines3 PPO (same config) | 0.894 vs 0.904 | 1 | same range | SB3 run 8 vs P2 |
+
+**What mattered:** the residual structure (the single biggest effect, ~0.99 to ~0.88) and low exploration noise with LR decay (0.904 to 0.881). **What did not:** reward shaping for ramps, perfect forecasts, noise below log-std -2, and the residual scale. Longer training hurt. The seed (0.872 to 0.883) moved the score more than any setting except the residual and the noise level.
