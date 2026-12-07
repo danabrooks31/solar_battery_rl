@@ -171,3 +171,19 @@ training buildings. Next: score all 18 sweep models on phase 2 to rule out selec
 
 **Conclusion:** the method ties the RBC on average and the selected model beats it on unseen buildings
 by 0.007, on all three KPIs.
+
+## Error analysis: when does the agent beat the RBC? (`src/error_analysis.py`)
+
+Best model vs RBC on phase 1, hourly district cost = grid import x price.
+Figures: `docs/figures/saving_by_hour.png`, `saving_by_month.png`, `battery_cycle.png`.
+
+- **Total:** RBC $6,791/yr, PPO $6,731/yr (saves $60, 0.9%). No control costs about $7,890, so the RBC saves
+  about $1,100 and the agent adds about 5% more on top. PPO is cheaper in 48% of hours, more expensive in 29%, tied in 23%.
+- **By hour:** the agent loses money at midday (hours 9-17, about -$47 total) and saves in the evening (hours 18-24,
+  biggest at hour 20, the end of the 16-20 peak-price window) and overnight (hours 1-8, about +$55).
+- **Battery cycle:** the agent's average charge is lower than the RBC's at every hour. The RBC keeps a 22-27% buffer
+  overnight that it never uses; the agent drains to about 15%, then refills more at midday.
+- **Interpretation:** the agent learned deeper cycling. It discharges more during expensive evening and night
+  hours and recharges more at midday, sometimes buying grid power to do so. That trade is net positive.
+- **By month:** the agent saves money in all 12 months. Gains are largest in spring (Mar-May) and fall (Oct-Nov),
+  when moderate solar makes a fixed schedule least suitable, and smallest in January (little solar to shift).
