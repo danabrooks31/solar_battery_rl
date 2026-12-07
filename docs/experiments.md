@@ -186,4 +186,24 @@ Figures: `docs/figures/saving_by_hour.png`, `saving_by_month.png`, `battery_cycl
 - **Interpretation:** the agent learned deeper cycling. It discharges more during expensive evening and night
   hours and recharges more at midday, sometimes buying grid power to do so. That trade is net positive.
 - **By month:** the agent saves money in all 12 months. Gains are largest in spring (Mar-May) and fall (Oct-Nov),
-  when moderate solar makes a fixed schedule least suitable, and smallest in January (little solar to shift).
+  when moderate solar makes a fixed schedule least suitable, and smallest in January (little solar to shift).'
+
+  ## Forecaster (Sun Dec 6, night)
+
+`src/forecast.py`: predicts each home's load and solar 1 to 6 hours ahead. Trained on the phase_1 homes (Buildings 1-5), tested on the unseen phase_2 homes (Buildings 6-10). Features: calendar of the target hour + the last 24 hourly values. Both models trained on absolute error (L1). Metric: MAE in kWh.
+
+| Target | Horizon | Same as now | Same hour yesterday | LightGBM | MLP (Adam) |
+|---|---|---|---|---|---|
+| Load | +1h | 0.509 | 0.659 | **0.457** | 0.463 |
+| Load | +3h | 0.797 | 0.659 | **0.565** | 0.569 |
+| Load | +6h | 0.939 | 0.659 | **0.575** | 0.577 |
+| Solar | +1h | 0.238 | 0.166 | **0.071** | 0.072 |
+| Solar | +3h | 0.645 | 0.166 | **0.114** | 0.115 |
+| Solar | +6h | 1.150 | 0.166 | **0.132** | 0.135 |
+
+Full table: `docs/forecast_mae.csv`.
+
+- Both models beat the best baseline at every horizon: solar by 57% (+1h) to 21% (+6h), load by 10-19%.
+- Solar is far more predictable than load (weather and sun position vs household behaviour).
+- LightGBM and the MLP are within 0.01 kWh everywhere (one seed each), so they are comparable. Trees are slightly ahead and need no feature scaling or early stopping, consistent with tree models being strong on tabular data.
+- macOS: PyTorch and LightGBM ship conflicting OpenMP libraries, so the script runs one model per call (see SETUP.md).
