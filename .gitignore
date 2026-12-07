@@ -7,3 +7,4 @@ runs/
 
 models/*
 !models/README.md
+!models/best_residual_ppo.pt

@@ -12,15 +12,18 @@ import torch
 from stable_baselines3.common.monitor import Monitor
 
 from evaluate import score
+from oracle import OracleForecastWrapper  # NEW
 from ppo import ActorCritic, RewardScaler, collect_rollout, compute_gae, ppo_update
 from train_sb3 import STEPS_PER_YEAR, make_sb3_env
 
 N_STEPS = 2048
 
 
-def evaluate_policy(net, residual, scale):
+def evaluate_policy(net, residual, scale, oracle=False):  # NEW: oracle argument
     """One deterministic year (actor's mean action, no noise), scored with the challenge metrics."""
     env = make_sb3_env(residual=residual, scale=scale)
+    if oracle:  # NEW
+        env = OracleForecastWrapper(env)
     obs, _ = env.reset(seed=0)
     done = False
     while not done:
@@ -51,6 +54,7 @@ def main():
     parser.add_argument("--lr-decay", action="store_true")
     parser.add_argument("--reward", choices=["costcarbon", "costcarbonramp"], default="costcarbon")
     parser.add_argument("--ramp-weight", type=float, default=0.5)
+    parser.add_argument("--oracle", action="store_true")  # NEW
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
@@ -58,10 +62,14 @@ def main():
     res_tag = f"_res{args.scale}" if args.residual else ""
     decay_tag = "_decay" if args.lr_decay else ""
     rw_tag = f"_rw{args.ramp_weight}" if args.reward == "costcarbonramp" else ""
-    run_name = f"ppo_{args.reward}{rw_tag}_std{args.log_std_init}{res_tag}_lr{args.lr}{decay_tag}_ep{args.episodes}_seed{args.seed}"
+    oracle_tag = "_oracle" if args.oracle else ""  # NEW
+    run_name = f"ppo_{args.reward}{rw_tag}{oracle_tag}_std{args.log_std_init}{res_tag}_lr{args.lr}{decay_tag}_ep{args.episodes}_seed{args.seed}"
     Path(f"runs/{run_name}").mkdir(parents=True, exist_ok=True)
 
-    env = Monitor(make_sb3_env(reward=args.reward, residual=args.residual, scale=args.scale, ramp_weight=args.ramp_weight))
+    env = make_sb3_env(reward=args.reward, residual=args.residual, scale=args.scale, ramp_weight=args.ramp_weight)
+    if args.oracle:  # NEW
+        env = OracleForecastWrapper(env)
+    env = Monitor(env)
     obs, _ = env.reset(seed=args.seed)
     net = ActorCritic(env.observation_space.shape[0], env.action_space.shape[0], args.log_std_init)
     optimizer = torch.optim.Adam(net.parameters(), lr=args.lr)
@@ -91,7 +99,7 @@ def main():
     env.close()
 
     torch.save(net.state_dict(), f"models/{run_name}.pt")
-    r = evaluate_policy(net, args.residual, args.scale)
+    r = evaluate_policy(net, args.residual, args.scale, args.oracle)  # NEW: pass oracle
     print(f"{run_name}  C={r['C']:.3f} G={r['G']:.3f} D={r['D']:.3f} score={r['score']:.3f}")
 
 

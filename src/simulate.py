@@ -10,7 +10,7 @@ from ppo import ActorCritic
 from train_sb3 import make_sb3_env
 
 CONTROLLERS = ["No battery control", "Rule-based (RBC)", "Residual PPO (ours)"]
-BEST_MODEL = "cluster/sweep1/models/ppo_costcarbon_std-2.5_res0.2_lr0.0001_decay_ep50_seed1.pt"
+BEST_MODEL = "models/best_residual_ppo.pt"
 BEST_SCALE = 0.2
 
 def run_year(controller, model_path=BEST_MODEL, scale=BEST_SCALE, dataset=DEFAULT_DATASET):

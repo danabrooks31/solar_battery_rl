@@ -1,9 +1,12 @@
-citylearn[rl]>=3.9
-stable-baselines3>=2.4
-gymnasium
-torch
-lightgbm
+# pip install -r requirements.txt   (macOS: run `brew install libomp` first, see SETUP.md)
+# CPU-only PyTorch: much smaller than the default GPU build on Linux servers
+--extra-index-url https://download.pytorch.org/whl/cpu
+citylearn[rl]==3.9.3
+gymnasium==1.4.0
+stable-baselines3==2.9.2
+torch==2.15.0
+streamlit==1.68.0
+lightgbm==4.7.0
+matplotlib==3.11.2
 pandas
-matplotlib
-streamlit
-matplotlib
+numpy
