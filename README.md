@@ -88,7 +88,7 @@ normalized to the same homes with no battery control (1.000 = no change, lower i
 | Rule-based controller (RBC) | 0.861 | 0.893 | 1.045 | 0.877 |
 | SB3 PPO from scratch (100 years) | 0.970 | 1.014 | 1.047 | 0.992 |
 | SB3 PPO + residual on the RBC (scale 0.2) | 0.873 | 0.915 | 1.054 | 0.894 |
-| Custom PPO + residual, mean of 18 runs | | | 1.037-1.046 | 0.878 |
+| Custom PPO + residual, mean of 18 runs | 0.863 | 0.893 | 1.042 | 0.878 |
 | **Custom PPO + residual, best run** | **0.856** | **0.888** | **1.037** | **0.872** |
 
 **Unseen homes (phase 2, Buildings 6-10, no retraining)**
