@@ -1,6 +1,6 @@
 """Error analysis: when does the PPO agent save (or lose) money and carbon compared with the rule-based controller?
 Saves plots to docs/figures/.
-AI attribution: written with Claude (Anthropic) as a tutor; carbon plots added Dec 7. See ATTRIBUTION.md."""
+AI attribution: written with Claude (Anthropic) as a tutor; See ATTRIBUTION.md."""
 from pathlib import Path
 
 import matplotlib.pyplot as plt

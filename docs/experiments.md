@@ -12,7 +12,7 @@ Oracle forecast test · Ablation summary
 
 ## SB3 PPO runs
 
-| # | Change | Episodes | C | G | D | Score | Time |
+| # | Change | Episodes | C | G | D | Score | Train time (min:sec) |
 |---|--------|----------|---|---|---|-------|------|
 | 1 | SB3 PPO, default reward | 2 | 0.997 | 0.998 | 0.996 | 0.997 | 0:32 |
 | 2 | + reward normalization (VecNormalize) | 20 | 1.001 | 1.001 | 1.003 | 1.001 | 2:55 |
@@ -26,7 +26,7 @@ Oracle forecast test · Ablation summary
 
 ## Custom PPO runs (src/ppo.py + src/train_ppo.py)
 
-| # | Change | Episodes | C | G | D | Score | Time |
+| # | Change | Episodes | C | G | D | Score | Train time (min:sec) |
 |---|--------|----------|---|---|---|-------|------|
 | P1 | quick check: residual, scale 0.2, lr 3e-4 | 2 | 0.864 | 0.895 | 1.045 | 0.880 | |
 | P2 | same settings as SB3 run 8 (scale 0.2, lr 1e-4, log-std -1) | 50 | 0.885 | 0.922 | 1.047 | 0.904 | 11:48 |
@@ -157,7 +157,7 @@ can only shift the RBC's action by 10% per hour, while most ramping comes from t
 solar-following charge and discharge pattern. The residual constraint that stabilizes learning also limits what reward shaping can change.
 
 
-## Sweep 3: ramp penalty on the full sweep-1 grid (Mon Dec 7)
+## Sweep 3: ramp penalty on the full sweep-1 grid
 
 Question: does the ramp penalty (w = 0.5) help at any setting, not just log-std -2.5 / scale 0.1?
 Design: every sweep-1 setting (log-std {-2, -2.5, -3} x scale {0.1, 0.2} x seeds {0, 1, 2}) re-run with
@@ -195,7 +195,7 @@ The agent beats the RBC on all three KPIs on unseen buildings, with a slightly l
 training buildings. Phase 2 KPIs: agent C 0.848, G 0.881, D 1.037 vs RBC C 0.855, G 0.888, D 1.047.
 
 **Selection-bias check (`src/eval_phase2_all.py`):** all 18 sweep-1 models scored on phase 2.
-- Mean 0.870 +/- 0.003 vs RBC 0.871; 11/18 models beat the RBC.
+- Mean 0.870 +/- 0.002 vs RBC 0.871 (mean C 0.854, G 0.886, D 1.042 vs RBC 0.855, 0.888, 1.047); 11/18 models beat the RBC.
 - The model selected on phase 1 (std -2.5, scale 0.2, seed 1) is also the best of all 18 on phase 2 (0.864).
 - All six seed-1 models are the top group on both phases, so seed-to-seed differences are real policy
   differences that transfer to new buildings, not evaluation noise.
@@ -226,7 +226,7 @@ Figures: `docs/figures/saving_by_hour.png`, `saving_by_month.png`, `battery_cycl
   the agent is slightly worse on carbon: moving purchases from night to midday trades clean night power for
   dirtier midday power when there is little solar.
 
-## Forecaster (Sun Dec 6, night)
+## Forecaster
 
 `src/forecast.py`: predicts each home's load and solar 1 to 6 hours ahead. Trained on the phase_1 homes (Buildings 1-5), tested on the unseen phase_2 homes (Buildings 6-10). Features: calendar of the target hour + the last 24 hourly values. Both models trained on absolute error (L1). Metric: MAE in kWh.
 
@@ -246,7 +246,7 @@ Full table: `docs/forecast_mae.csv`.
 - LightGBM and the MLP are within 0.01 kWh everywhere (one seed each), so they are comparable. Trees are slightly ahead and need no feature scaling or early stopping, consistent with tree models being strong on tabular data.
 - macOS: PyTorch and LightGBM ship conflicting OpenMP libraries, so the script runs one model per call (see SETUP.md).
 
-## Oracle forecast ablation (Sun Dec 6, night)
+## Oracle forecast ablation
 
 Question: would forecasts help the agent? Upper-bound test: `src/oracle.py` appends each home's TRUE net demand (load - solar) at +1, +3 and +6 h (15 extra inputs, scaled by 5 kWh) to the observation. Same config as the best model (residual 0.2, log-std -2.5, lr 1e-4 with decay, 50 years), 3 seeds, `--oracle` flag.
 
