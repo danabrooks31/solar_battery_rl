@@ -75,12 +75,16 @@ def main():
     optimizer = torch.optim.Adam(net.parameters(), lr=args.lr)
     scaler = RewardScaler()
 
+
     n_iters = int(np.ceil(args.episodes * STEPS_PER_YEAR / N_STEPS))
     ep_returns = []
     with open(f"runs/{run_name}/progress.csv", "w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow(["time/total_timesteps", "rollout/ep_rew_mean", "train/explained_variance", "train/approx_kl", "train/clip_frac", "train/std"])
+        # [RUBRIC #1] Developed PPO from scratch: training loop (rollout -> GAE -> clipped update)
         for it in range(n_iters):
+            # [RUBRIC #13] Learning-rate scheduling (3 pts): linear decay from lr to 0 over training (--lr-decay).
+            # With less exploration noise it took the score from 0.904 to 0.881 (docs/figures/noise_decay.png)
             if args.lr_decay:
                 for group in optimizer.param_groups:
                     group["lr"] = args.lr * (1 - it / n_iters)

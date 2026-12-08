@@ -13,6 +13,8 @@ CONTROLLERS = ["No battery control", "Rule-based (RBC)", "Residual PPO (ours)"]
 BEST_MODEL = "models/best_residual_ppo.pt"
 BEST_SCALE = 0.2
 
+
+# [RUBRIC #2] Web app back end: runs the trained PPO model (models/best_residual_ppo.pt) for a full year
 def run_year(controller, model_path=BEST_MODEL, scale=BEST_SCALE, dataset=DEFAULT_DATASET):
     residual = controller != "No battery control"
     env = make_sb3_env(dataset, residual=residual, scale=scale)

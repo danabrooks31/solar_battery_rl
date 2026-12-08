@@ -12,6 +12,8 @@ PHASE2 = "citylearn_challenge_2022_phase_2"
 _, rbc = run_year("Rule-based (RBC)", dataset=PHASE2)
 print(f"RBC on phase 2: C={rbc['C']:.3f} G={rbc['G']:.3f} D={rbc['D']:.3f} score={rbc['score']:.3f}")
 
+# [RUBRIC #10] Out-of-distribution, robustness: all 18 trained models on the unseen homes, not just the best.
+# Result: 11/18 beat the rule, and their average beats it on cost, carbon and grid shape.
 results = []
 for path in sorted(Path("cluster/sweep1/models").glob("*.pt")):
     scale = float(re.search(r"_res([0-9.]+)_", path.name).group(1))

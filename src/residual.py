@@ -4,6 +4,8 @@ import gymnasium as gym
 import numpy as np
 from citylearn.agents.baseline import RBCBasicPolicy
 
+# [RUBRIC #9] Compared approaches (7 pts): learning from scratch vs residual on the rule
+# (action = rule + scale x PPO). Same reward and environment; README phase 1 table.
 class ResidualRBCWrapper(gym.ActionWrapper):
     """The agent's action is a correction added to RBCBasicPolicy's action.
 

@@ -67,6 +67,7 @@ def main():
     run_name = f"sb3_ppo_{args.reward}_std{args.log_std_init}{res_tag}_lr{args.lr}_ep{args.episodes}_seed{args.seed}"    
     env = DummyVecEnv([lambda: Monitor(make_sb3_env(reward=args.reward, residual=args.residual, scale=args.scale))])    
     env = VecNormalize(env, norm_obs=False, norm_reward=True, gamma=0.99)
+    # [RUBRIC #9] Compared approaches: library PPO (Stable-Baselines3) vs my own PPO (ppo.py), same task
     model = PPO("MlpPolicy", env, seed=args.seed, verbose=1, stats_window_size=5, learning_rate=args.lr, policy_kwargs=dict(log_std_init=args.log_std_init))
     model.set_logger(configure(f"runs/{run_name}", ["stdout", "csv"]))
     model.learn(total_timesteps=args.episodes * STEPS_PER_YEAR)

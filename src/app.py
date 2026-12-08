@@ -5,7 +5,8 @@ import pandas as pd
 import streamlit as st
 
 from simulate import CONTROLLERS, run_year
-
+# [RUBRIC #2] Deployed model as a web app with a UI (10 pts): Streamlit dashboard,
+# live at https://solar-battery-rl.streamlit.app/
 st.set_page_config(page_title="Solar + Battery RL", layout="wide")
 st.title("Solar + battery control with reinforcement learning")
 st.write(

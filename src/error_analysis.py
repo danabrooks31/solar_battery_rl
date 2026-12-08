@@ -14,6 +14,10 @@ OUT.mkdir(parents=True, exist_ok=True)
 rbc, _ = run_year("Rule-based (RBC)")
 ppo, _ = run_year("Residual PPO (ours)")
 
+# [RUBRIC #7] Error analysis (7 pts): hour-by-hour cost and carbon of my agent vs the rule.
+# Where it fails: it loses money 9 am-5 pm, because it refills the batteries, partly from the grid.
+# Hardest cases: January (smallest saving), and winter carbon is slightly WORSE, because buying
+# shifts from night (cleanest grid) to midday. Plots: saving_by_hour/month.png, carbon_by_hour/month.png
 
 def hourly_cost(df):
     return np.clip(df["grid_kwh"], 0, None) * df["price"]

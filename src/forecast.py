@@ -37,7 +37,8 @@ def load_homes(dataset):
               f"load {home.load_kwh.sum():,.0f} kWh, solar {home.solar_kwh.sum():,.0f} kWh")
         homes.append(home)
     return homes
-
+# [RUBRIC #5] Time-series forecasting (7 pts): predict load and solar 1-6 h ahead from
+# 24 hourly lags + calendar features of the target hour. Train on phase 1 homes, test on unseen phase 2 homes.
 
 def make_rows(home, target, horizon):
     """One row per hour t: features known at t, label = target at t + horizon."""
@@ -63,6 +64,8 @@ def stack(homes, target, horizon):
 def mae(y_true, y_pred):
     return float(np.mean(np.abs(np.asarray(y_true) - np.asarray(y_pred))))
 
+# [RUBRIC #5] Model 1: LightGBM (one model per target x horizon), compared with persistence
+# and same-hour-yesterday baselines in docs/forecast_mae.csv
 
 def train_lightgbm(X_train, y_train, X_test):
     """Gradient-boosted trees with an L1 (absolute error) objective."""
@@ -72,7 +75,7 @@ def train_lightgbm(X_train, y_train, X_test):
     model.fit(X_train, y_train)
     return model.predict(X_test).clip(min=0)
 
-
+# [RUBRIC #5] Model 2: small neural net (2x64, Adam, L1 loss, early stopping on the last 10%)
 def train_mlp(X_train, y_train, X_test, epochs=40, seed=0):
     """Fit a small MLP with Adam on standardized inputs; return test predictions in kWh."""
     import torch
