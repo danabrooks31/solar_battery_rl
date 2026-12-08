@@ -120,6 +120,16 @@ instead; the agent beats it on all three metrics on both phases.
 | Give the agent perfect forecasts | 0.879 | none |
 | Use Stable-Baselines3's PPO instead of mine | 0.894 vs 0.904 | same range |
 
+<p>
+  <img src="docs/figures/std_ablation.png" width="49%" alt="SB3 PPO learning from scratch">
+  <img src="docs/figures/noise_decay.png" width="49%" alt="Custom PPO: less noise and learning-rate decay">
+</p>
+
+<p>
+  <img src="docs/figures/sweep1_scores.png" width="49%" alt="18-run sweep: score by setting and seed">
+  <img src="docs/figures/ramp_pairs.png" width="49%" alt="Ramp penalty: 18 paired runs">
+</p>
+
 **Why each result came out the way it did** (my best explanation; the evidence for each is in [docs/experiments.md](docs/experiments.md))
 
 - **Learning from scratch failed (0.992-1.000).** The agent starts with random actions for 5 batteries, and a whole
@@ -158,6 +168,11 @@ forecasts directly (the approach of the challenge winners), and one shared polic
 - The agent cycles the batteries more deeply: it uses stored energy at night and in the evening peak, and refills more at
   midday, sometimes from the grid. It saves money in all 12 months.
 - Carbon: 3,691 kg vs 3,664 kg CO2 a year (0.7% less); slightly worse in January and December, when night power is cleaner.
+
+<p>
+  <img src="docs/figures/saving_by_hour.png" width="49%" alt="Cost saving vs the RBC by hour of day">
+  <img src="docs/figures/battery_cycle.png" width="49%" alt="Average battery charge by hour: RBC vs agent">
+</p>
 
 **Forecaster** (standalone, `src/forecast.py`; trained on phase 1 homes, tested on phase 2; error in kWh, lower is better)
 
