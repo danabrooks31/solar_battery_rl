@@ -96,7 +96,7 @@ normalized to the same homes with no battery control (1.000 = no change, lower i
 | Controller | C | G | D | Score |
 |---|---|---|---|---|
 | Rule-based controller (RBC) | 0.855 | 0.888 | 1.047 | 0.871 |
-| Custom PPO + residual, mean of 18 runs | | | | 0.870 (11 of 18 beat the RBC) |
+| Custom PPO + residual, mean of 18 runs | 0.854 | 0.886 | 1.042 | 0.870 (11 of 18 beat the RBC) |
 | **Custom PPO + residual, best run** | **0.848** | **0.881** | **1.037** | **0.864** |
 
 The best run was chosen on phase 1 and is also the best of all 18 on phase 2, so the choice is not just lucky on the
