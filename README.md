@@ -66,7 +66,7 @@ sweeps, the forecaster and every other result: see [SETUP.md](SETUP.md).
 
 ## Video Links
 
-- Demo (3-5 min): _TODO_
+- Demo (4:37): [videos/demo.mp4](videos/demo.mp4): the problem, the live dashboard and the results, no code
 - Technical walkthrough (5-10 min): _TODO_
 
 ## Evaluation
