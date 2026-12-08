@@ -1,9 +1,14 @@
-\# Experiment log
+# Experiment log
 
-All runs: CityLearn 3.9.3, citylearn_challenge_2022_phase_1, central agent (5 batteries),
+All runs: CityLearn 3.9.3, citylearn_challenge_2022_phase_1 (Buildings 1-5), central agent (5 batteries),
 eval = 1 deterministic year (no exploration noise), seed 0.
 Score = (C + G) / 2, normalized to no-control = 1.0, lower is better.
-Targets: no-control 1.000, rule-based (RBC) 0.877.
+C = electricity cost, G = carbon emissions, D = grid shape (ramping + load factor; reported, not in the score).
+Targets: no-control 1.000, rule-based controller (RBC) 0.877. What the RBC does: [rbc_reference.md](rbc_reference.md).
+
+**Contents:** SB3 PPO runs (1-9) · Custom PPO runs (P1-P4) · Notes · Sweep 1 (noise x scale x seed) ·
+Sweep 2 and 3 (ramp penalty) · Phase 2 generalization · Error analysis (cost and carbon) · Forecaster ·
+Oracle forecast test · Ablation summary
 
 ## SB3 PPO runs
 
@@ -24,14 +29,14 @@ Targets: no-control 1.000, rule-based (RBC) 0.877.
 | # | Change | Episodes | C | G | D | Score | Time |
 |---|--------|----------|---|---|---|-------|------|
 | P1 | quick check: residual, scale 0.2, lr 3e-4 | 2 | 0.864 | 0.895 | 1.045 | 0.880 | |
-| P2 | same settings as SB3 run 8 (scale 0.2, lr 1e-4) | 50 | | | | | |
-| P3 | custom PPO, residual 0.2, lr 1e-4 decay, log-std -2, 50 yrs | 0.864 | 0.898 | 1.041 | 0.881 | 12:12 |
-| P4 | P3 config, 150 yrs | 0.867 | 0.905 | 1.047 | 0.886 | 34:55 |
+| P2 | same settings as SB3 run 8 (scale 0.2, lr 1e-4, log-std -1) | 50 | 0.885 | 0.922 | 1.047 | 0.904 | 11:48 |
+| P3 | P2 + less noise (log-std -2) + LR decay to 0 | 50 | 0.864 | 0.898 | 1.041 | 0.881 | 12:12 |
+| P4 | P3 config, longer | 150 | 0.867 | 0.905 | 1.047 | 0.886 | 34:55 |
 
 ## Notes
 
-**Run 1.** Critic learned nothing (explained_variance ≈ 0, value_loss ≈ 1e4): raw rewards
-are in the thousands.
+**Run 1.** Critic learned nothing (explained_variance ≈ 0, value_loss ≈ 1e4): unscaled rewards
+(about -29,000 per simulated year) give value targets far too large for the critic to fit.
 
 **Run 2.** Reward normalization fixed the critic (explained_variance ≈ 0.9). Training
 reward improved 35%, but the test score equals no-control. Check: do-nothing episode
@@ -72,7 +77,8 @@ it is expensive. (Run 6's curve uses the old 100-episode average, so its shape i
 
 **Run 9.** 4× longer training made the test score worse (0.906 vs 0.894), even though the
 training reward kept improving (≈ −55,800 at the end, close to the RBC's −54,098).
-Reward-vs-score check on this model: reward check: PPO −55,440 vs RBC −54,098 (PPO worse on reward and score, so optimization failure, not reward misalignment)
+Reward-vs-score check (src/compare_reward.py): PPO −55,440 vs RBC −54,098. PPO is worse on both reward and
+score, so this is an optimization failure, not reward misalignment.
 Bookkeeping: runs 8 and 9 shared a run name (no episode count), so run 9 overwrote run 8's
 model and CSV log. Run 8's score and curve were recorded before. Run names now include
 `_ep{episodes}`; run 9's files were renamed to `..._ep200_seed0`.
@@ -88,7 +94,7 @@ defaults. 2-year check: 0.880 (≈ RBC, as expected with little training); first
 - P3: lower noise (std 0.13) cut the exploration cost from ~4k to ~800/yr; lr decay stopped the late drift (kl fell to ~0). Best RL so far, 0.004 above RBC.
 - P4: 3x longer training did not help (0.886 vs P3 0.881). Training reward peaked mid-run (-54,582 @ yr 107) then drifted back. Residual PPO plateaus around 0.88, about tied with RBC.
 
-Figure: docs/figures/noise_decay.png. Most of the P2→P3 gain is visible at year 0 (lower exploration cost); P4 peaks near year 107 and drifts back.
+Figure: docs/figures/noise_decay.png (Custom PPO). Most of the P2→P3 gain is visible at year 0 (lower exploration cost); P4 peaks near year 107 and drifts back.
 
 ## Cluster sweep 1: exploration noise x correction scale x seed (Slurm job 14107335)
 
@@ -126,7 +132,9 @@ results vary by seed, so a single run is not mistaken for a real improvement.
   slightly different floating-point results, another reason to report several seeds.
 
 **Conclusion:** residual PPO with the cost+carbon reward matches, but does not reliably beat,
-the rule-based controller. Chosen config for later runs: scale 0.1, log std -2.5.
+the rule-based controller. Config used for sweep 2: scale 0.1, log std -2.5 (best setting mean).
+Final model: the single best run (log std -2.5, scale 0.2, seed 1, 0.872), checked for selection bias on phase 2 below.
+Figure: docs/figures/sweep1_scores.png (each seed's score per setting, with the RBC line).
 
 
 ## Cluster sweep 2: reward (b), cost+carbon + ramp penalty (src/sweep_ramp.sh)
@@ -145,8 +153,8 @@ and the cost+carbon reward never mentions it.
 | + ramp, w = 1.0 | 0.879 | 0.876 | 0.879 | 0.878 | 1.041 |
 
 **Finding:** no measurable effect on the score or on D. Likely cause: with a residual scale of 0.1, the agent
-can only shift the RBC's action by 10% per hour, while most ramping comes from the RBC's fixed
-time-of-day schedule. The residual constraint that stabilizes learning also limits what reward shaping can change.
+can only shift the RBC's action by 10% per hour, while most ramping comes from the RBC's own
+solar-following charge and discharge pattern. The residual constraint that stabilizes learning also limits what reward shaping can change.
 
 
 ## Sweep 3: ramp penalty on the full sweep-1 grid (Mon Dec 7)
@@ -154,8 +162,8 @@ time-of-day schedule. The residual constraint that stabilizes learning also limi
 Question: does the ramp penalty (w = 0.5) help at any setting, not just log-std -2.5 / scale 0.1?
 Design: every sweep-1 setting (log-std {-2, -2.5, -3} x scale {0.1, 0.2} x seeds {0, 1, 2}) re-run with
 `--reward costcarbonramp --ramp-weight 0.5`, paired with its sweep-1 twin (same setting and seed).
-12 new runs (job 14139572, `src/sweep_ramp_full.sh`, ~22-26 min each), plus 3 from sweep 2
-(log-std -2.5, scale 0.1) and 3 from the scale-0.2 follow-up above (log-std -2.5, scale 0.2).
+12 new runs (job 14139572, `src/sweep_ramp_full.sh`, ~22-26 min each, logs in `cluster/sweep3/logs/`), plus 3 from
+sweep 2 (log-std -2.5, scale 0.1) and 3 earlier runs at log-std -2.5, scale 0.2.
 
 | log-std | scale | score no ramp -> ramp | D no ramp -> ramp |
 |---|---|---|---|
@@ -170,6 +178,7 @@ Result: no meaningful effect. Mean score 0.878 -> 0.878 (largest paired change 0
 6/18 ramp runs beat the RBC (vs 5/18); best 0.873 (vs 0.872). D fell by 0.001 on average (lower in 10 pairs,
 same in 6, higher in 2), slightly more at scale 0.2 than 0.1, consistent with the residual cap limiting how
 much the agent can reshape the RBC's ramps.
+Figure: docs/figures/ramp_pairs.png (each ramp run vs its sweep-1 twin; points on the diagonal = no change).
 
 ## Generalization: phase 2 (buildings 6-10, never used in training)
 
@@ -180,25 +189,26 @@ built for 5 batteries cannot run there (limitation; a shared per-building policy
 |---|---|---|
 | No battery control | 1.000 | 1.000 |
 | Rule-based (RBC) | 0.877 | 0.871 |
-| Residual PPO (ours) | 0.872 | 0.864 |
+| Custom residual PPO (best sweep-1 run) | 0.872 | 0.864 |
 
 The agent beats the RBC on all three KPIs on unseen buildings, with a slightly larger margin than on its
-training buildings. Next: score all 18 sweep models on phase 2 to rule out selection bias.
+training buildings. Phase 2 KPIs: agent C 0.848, G 0.881, D 1.037 vs RBC C 0.855, G 0.888, D 1.047.
 
 **Selection-bias check (`src/eval_phase2_all.py`):** all 18 sweep-1 models scored on phase 2.
 - Mean 0.870 +/- 0.003 vs RBC 0.871; 11/18 models beat the RBC.
 - The model selected on phase 1 (std -2.5, scale 0.2, seed 1) is also the best of all 18 on phase 2 (0.864).
 - All six seed-1 models are the top group on both phases, so seed-to-seed differences are real policy
   differences that transfer to new buildings, not evaluation noise.
-- (The 19th file in the output is the 2-year cluster setup test, not a sweep run; excluded.)
+- (The 2-year cluster setup test model was removed from `cluster/sweep1/models/`, so the script reads exactly the 18 sweep models.)
 
 **Conclusion:** the method ties the RBC on average and the selected model beats it on unseen buildings
 by 0.007, on all three KPIs.
 
 ## Error analysis: when does the agent beat the RBC? (`src/error_analysis.py`)
 
-Best model vs RBC on phase 1, hourly district cost = grid import x price.
-Figures: `docs/figures/saving_by_hour.png`, `saving_by_month.png`, `battery_cycle.png`.
+Best model vs RBC on phase 1, hourly district cost = grid import x price; hourly carbon = grid import x grid carbon intensity.
+Figures: `docs/figures/saving_by_hour.png`, `saving_by_month.png`, `battery_cycle.png`, `carbon_by_hour.png`,
+`carbon_by_month.png`, `carbon_intensity_by_hour.png`.
 
 - **Total:** RBC $6,791/yr, PPO $6,731/yr (saves $60, 0.9%). No control costs about $7,890, so the RBC saves
   about $1,100 and the agent adds about 5% more on top. PPO is cheaper in 48% of hours, more expensive in 29%, tied in 23%.
@@ -207,11 +217,16 @@ Figures: `docs/figures/saving_by_hour.png`, `saving_by_month.png`, `battery_cycl
 - **Battery cycle:** the agent's average charge is lower than the RBC's at every hour. The RBC keeps a 22-27% buffer
   overnight that it never uses; the agent drains to about 15%, then refills more at midday.
 - **Interpretation:** the agent learned deeper cycling. It discharges more during expensive evening and night
-  hours and recharges more at midday, sometimes buying grid power to do so. That trade is net positive.
+  hours and recharges more at midday, sometimes buying grid power to do so (the RBC is designed to charge from
+  solar surplus and does about 80% of its charging that way, see rbc_reference.md). That trade is net positive.
 - **By month:** the agent saves money in all 12 months. Gains are largest in spring (Mar-May) and fall (Oct-Nov),
-  when moderate solar makes a fixed schedule least suitable, and smallest in January (little solar to shift).'
+  when moderate solar makes a fixed rule least suitable, and smallest in January (little solar to shift).
+- **Carbon:** RBC 3,691 kg CO2/yr, PPO 3,664 kg (27 kg less, 0.7%), with the same hour-of-day pattern as cost.
+  Grid carbon intensity is lowest at night (about 0.13) and highest at 5-8 pm (about 0.18). In January and December
+  the agent is slightly worse on carbon: moving purchases from night to midday trades clean night power for
+  dirtier midday power when there is little solar.
 
-  ## Forecaster (Sun Dec 6, night)
+## Forecaster (Sun Dec 6, night)
 
 `src/forecast.py`: predicts each home's load and solar 1 to 6 hours ahead. Trained on the phase_1 homes (Buildings 1-5), tested on the unseen phase_2 homes (Buildings 6-10). Features: calendar of the target hour + the last 24 hourly values. Both models trained on absolute error (L1). Metric: MAE in kWh.
 
@@ -258,6 +273,6 @@ Final system: residual PPO (RBC + 0.2 x learned correction), cost+carbon reward,
 | Add a ramp penalty to the reward (reward b) | 0.878 (18 pairs, every sweep-1 setting) | 3 each | none | sweeps 2-3 |
 | Add perfect forecasts of net demand (+1/3/6 h) | 0.879 | 3 | none | oracle test |
 | Train 3x longer (150 years) | 0.886 vs 0.881 | 1 | **worse** | P4 vs P3 |
-| Swap our PPO for Stable-Baselines3 PPO (same config) | 0.894 vs 0.904 | 1 | same range | SB3 run 8 vs P2 |
+| Swap the custom PPO for Stable-Baselines3 PPO (same config) | 0.894 vs 0.904 | 1 | same range | SB3 run 8 vs P2 |
 
 **What mattered:** the residual structure (the single biggest effect, ~0.99 to ~0.88) and low exploration noise with LR decay (0.904 to 0.881). **What did not:** reward shaping for ramps, perfect forecasts, noise below log-std -2, and the residual scale. Longer training hurt. The seed (0.872 to 0.883) moved the score more than any setting except the residual and the noise level.
