@@ -120,9 +120,36 @@ instead; the agent beats it on all three metrics on both phases.
 | Give the agent perfect forecasts | 0.879 | none |
 | Use Stable-Baselines3's PPO instead of mine | 0.894 vs 0.904 | same range |
 
-- **What mattered:** the residual structure and low exploration noise with learning-rate decay.
-- **What did not:** reward shaping, perfect forecasts, longer training. Since even perfect information does not help,
-  the limit is the size of the correction the agent may make, not what it knows.
+**Why each result came out the way it did** (my best explanation; the evidence for each is in [docs/experiments.md](docs/experiments.md))
+
+- **Learning from scratch failed (0.992-1.000).** The agent starts with random actions for 5 batteries, and a whole
+  year of hourly rewards gives it a very weak signal about which actions helped. SB3's logs show the training reward
+  improved mostly because the exploration noise shrank (std 1.0 to 0.53), while the average action stayed near zero,
+  which is the same as no control. Starting from the RBC and learning only a correction avoids this.
+- **Exploration noise hides the signal.** The improvement the agent can find is small (about $60 a year), and the
+  random noise used for exploration costs more than that. Scoring the same trained model three ways shows it:
+  zero correction 0.877, the policy's average action 0.904, sampled noisy actions 0.933. Starting with less noise and
+  decaying the learning rate to 0 lets the updates settle (KL divergence falls to 0), which is why P3 (0.881) beat P2 (0.904).
+- **Training longer made it worse (0.886 vs 0.881).** PPO improves the noisy policy it trains with, but I score the
+  noise-free average action. The training reward peaked around year 107 and then drifted, so after that point the
+  average action was not getting better even though training continued.
+- **Noise level and correction size made no difference; the seed did.** All six settings average 0.878-0.880, a
+  smaller spread than between seeds (0.875 to 0.881). The seed sets the starting weights and the noise, and that decides
+  which small adjustment the agent settles on. The seed-1 models are also the best on unseen homes, so these are real
+  differences between policies, not luck in the scoring.
+- **The ramp penalty did nothing (D changed by -0.001).** The ramps come from the RBC following solar: charging when the
+  sun comes up, discharging when it sets. The agent can only shift each battery's action by 10-20% of full power, which
+  is too little to reshape those ramps, so adding a penalty for them changes nothing it can control.
+- **Perfect forecasts did nothing (0.879 vs 0.878).** If knowing the future exactly does not help, then lack of
+  information is not what holds the agent back. That is why the forecaster stays a standalone result and was not fed
+  into the agent.
+
+**What I think is happening overall:** there is a trade-off in how much the agent is allowed to change. With a large
+correction (scale 0.5, SB3 run 6: 0.928) exploration noise makes things worse than the RBC; with a small one (0.1-0.2)
+learning is stable but there is little room to improve, and 0.1 and 0.2 score the same. The agent ends up close to the
+RBC and finds one real improvement, which is to use more of the battery at night and in the evening peak
+(see "Where the gain comes from"). Ideas I did not test: a correction that grows during training, a planner that uses the
+forecasts directly (the approach of the challenge winners), and one shared policy per building so it can run on phase 3.
 
 **Where the gain comes from** ([saving by hour](docs/figures/saving_by_hour.png), [battery cycle](docs/figures/battery_cycle.png),
 [carbon by hour](docs/figures/carbon_by_hour.png))
