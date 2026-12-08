@@ -1,3 +1,4 @@
+# AI attribution: written with Claude (Anthropic) as a tutor; see ATTRIBUTION.md.
 """Residual RL wrapper: final battery action = rule-based action + scaled PPO correction."""
 import gymnasium as gym
 import numpy as np

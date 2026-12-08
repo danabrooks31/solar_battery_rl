@@ -1,4 +1,5 @@
 #!/bin/bash
+# AI attribution: written with Claude (Anthropic) as a tutor; see ATTRIBUTION.md.
 #SBATCH --job-name=ppo_sweep
 #SBATCH --partition=compsci
 #SBATCH --account=users

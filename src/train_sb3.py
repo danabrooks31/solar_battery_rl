@@ -1,3 +1,4 @@
+# AI attribution: written with Claude (Anthropic) as a tutor; see ATTRIBUTION.md.
 """Train Stable-Baselines3 PPO on CityLearn and score it with the 2022 challenge metrics.
 
 Options: reward (default or cost+carbon), initial exploration noise, and residual RL

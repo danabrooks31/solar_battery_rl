@@ -1,3 +1,4 @@
+# AI attribution: written with Claude (Anthropic) as a tutor; see ATTRIBUTION.md.
 """Run one full-year CityLearn episode with any policy and score it (2022 challenge metrics)."""
 from citylearn.citylearn import CityLearnEnv
 

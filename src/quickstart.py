@@ -1,3 +1,4 @@
+# AI attribution: written with Claude (Anthropic) as a tutor; see ATTRIBUTION.md.
 from citylearn.agents.baseline import RBCBasicPolicy
 from citylearn.citylearn import CityLearnEnv
 

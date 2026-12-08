@@ -1,3 +1,4 @@
+# AI attribution: written with Claude (Anthropic) as a tutor; see ATTRIBUTION.md.
 """Sanity check: show CityLearn's default reward and the do-nothing episode reward"""
 import inspect
 import numpy as np

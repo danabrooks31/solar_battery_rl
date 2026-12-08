@@ -1,3 +1,4 @@
+# AI attribution: written with Claude (Anthropic) as a tutor; see ATTRIBUTION.md.
 """Baseline policies: no control, random, and CityLearn's rule-based controller."""
 import json
 import numpy as np

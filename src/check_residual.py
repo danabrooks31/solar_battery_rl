@@ -1,3 +1,4 @@
+# AI attribution: written with Claude (Anthropic) as a tutor; see ATTRIBUTION.md.
 """Check: residual wrapper with zero correction should reproduce the RBC baseline (~0.877)."""
 
 import numpy as np
