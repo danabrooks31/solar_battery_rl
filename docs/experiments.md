@@ -88,7 +88,7 @@ defaults. 2-year check: 0.880 (≈ RBC, as expected with little training); first
 - P3: lower noise (std 0.13) cut the exploration cost from ~4k to ~800/yr; lr decay stopped the late drift (kl fell to ~0). Best RL so far, 0.004 above RBC.
 - P4: 3x longer training did not help (0.886 vs P3 0.881). Training reward peaked mid-run (-54,582 @ yr 107) then drifted back. Residual PPO plateaus around 0.88, about tied with RBC.
 
-
+Figure: docs/figures/noise_decay.png. Most of the P2→P3 gain is visible at year 0 (lower exploration cost); P4 peaks near year 107 and drifts back.
 
 ## Cluster sweep 1: exploration noise x correction scale x seed (Slurm job 14107335)
 
@@ -147,6 +147,29 @@ and the cost+carbon reward never mentions it.
 **Finding:** no measurable effect on the score or on D. Likely cause: with a residual scale of 0.1, the agent
 can only shift the RBC's action by 10% per hour, while most ramping comes from the RBC's fixed
 time-of-day schedule. The residual constraint that stabilizes learning also limits what reward shaping can change.
+
+
+## Sweep 3: ramp penalty on the full sweep-1 grid (Mon Dec 7)
+
+Question: does the ramp penalty (w = 0.5) help at any setting, not just log-std -2.5 / scale 0.1?
+Design: every sweep-1 setting (log-std {-2, -2.5, -3} x scale {0.1, 0.2} x seeds {0, 1, 2}) re-run with
+`--reward costcarbonramp --ramp-weight 0.5`, paired with its sweep-1 twin (same setting and seed).
+12 new runs (job 14139572, `src/sweep_ramp_full.sh`, ~22-26 min each), plus 3 from sweep 2
+(log-std -2.5, scale 0.1) and 3 from the scale-0.2 follow-up above (log-std -2.5, scale 0.2).
+
+| log-std | scale | score no ramp -> ramp | D no ramp -> ramp |
+|---|---|---|---|
+| -2.0 | 0.1 | 0.878 -> 0.878 | 1.042 -> 1.041 |
+| -2.5 | 0.1 | 0.878 -> 0.877 | 1.042 -> 1.041 |
+| -3.0 | 0.1 | 0.878 -> 0.877 | 1.043 -> 1.043 |
+| -2.0 | 0.2 | 0.880 -> 0.880 | 1.042 -> 1.041 |
+| -2.5 | 0.2 | 0.878 -> 0.877 | 1.040 -> 1.038 |
+| -3.0 | 0.2 | 0.878 -> 0.877 | 1.041 -> 1.040 |
+
+Result: no meaningful effect. Mean score 0.878 -> 0.878 (largest paired change 0.003, vs a seed spread of 0.011);
+6/18 ramp runs beat the RBC (vs 5/18); best 0.873 (vs 0.872). D fell by 0.001 on average (lower in 10 pairs,
+same in 6, higher in 2), slightly more at scale 0.2 than 0.1, consistent with the residual cap limiting how
+much the agent can reshape the RBC's ramps.
 
 ## Generalization: phase 2 (buildings 6-10, never used in training)
 
@@ -232,7 +255,7 @@ Final system: residual PPO (RBC + 0.2 x learned correction), cost+carbon reward,
 | More exploration noise (log-std -1) and no LR decay | 0.904 | 1 | **worse** | custom PPO P2 vs P3 |
 | Even less noise (log-std -3 instead of -2.5) | 0.878-0.880 | 3 each | none | sweep 1 |
 | Smaller residual (scale 0.1 instead of 0.2) | 0.878-0.880 | 3 each | none | sweep 1 |
-| Add a ramp penalty to the reward (reward b) | 0.877-0.878 | 3 each | none | sweep 2 |
+| Add a ramp penalty to the reward (reward b) | 0.878 (18 pairs, every sweep-1 setting) | 3 each | none | sweeps 2-3 |
 | Add perfect forecasts of net demand (+1/3/6 h) | 0.879 | 3 | none | oracle test |
 | Train 3x longer (150 years) | 0.886 vs 0.881 | 1 | **worse** | P4 vs P3 |
 | Swap our PPO for Stable-Baselines3 PPO (same config) | 0.894 vs 0.904 | 1 | same range | SB3 run 8 vs P2 |

@@ -41,12 +41,13 @@ def run_year(controller, model_path=BEST_MODEL, scale=BEST_SCALE, dataset=DEFAUL
     df = pd.DataFrame({
         "grid_kwh": city.net_electricity_consumption,
         "price": city.buildings[0].pricing.electricity_pricing[:n],
+        "carbon": city.buildings[0].carbon_intensity.carbon_intensity[:n],
     })
     for i, b in enumerate(city.buildings):
         df[f"battery_b{i + 1}"] = b.electrical_storage.soc[:n]
-        sim = city.buildings[0].energy_simulation
-        df["hour"] = sim.hour[:n]
-        df["month"] = sim.month[:n]
+    sim = city.buildings[0].energy_simulation
+    df["hour"] = sim.hour[:n]
+    df["month"] = sim.month[:n]
     env.close()
     return df, kpis
 

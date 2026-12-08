@@ -12,7 +12,7 @@ from torch.distributions import Normal
 import numpy as np
 
 
-
+##A small network: 47 inputs → 64 → 64 → outputs, with LayerNorm + tanh
 def mlp(in_dim, out_dim, hidden=64):
     """A small fully connected network: 2 hidden layers with layer norm and tanh."""
     return nn.Sequential(
@@ -21,7 +21,7 @@ def mlp(in_dim, out_dim, hidden=64):
         nn.Linear(hidden, out_dim),
     )
 
-
+##Actor: obs → mean action, plus a learned log_std (the noise). Critic: obs → predicted return
 class ActorCritic(nn.Module):
     """Actor: observation -> Gaussian over actions. Critic: observation -> predicted return."""
 
@@ -30,6 +30,7 @@ class ActorCritic(nn.Module):
         self.actor = mlp(obs_dim, act_dim)
         self.critic = mlp(obs_dim, 1)
         self.log_std = nn.Parameter(torch.full((act_dim,), log_std_init))
+        ##This makes the actor's last layer start with tiny weights, so at the very start the agent outputs about 0. Combined with the residual wrapper, that means training starts at the RBC instead of at random behavior.
         nn.init.orthogonal_(self.actor[-1].weight, gain=0.01)
         nn.init.zeros_(self.actor[-1].bias)
 
@@ -93,7 +94,7 @@ def collect_rollout(env, net, obs, n_steps, scaler):
     batch["done"] = torch.tensor(buf["done"], dtype=torch.float32)
     return batch, last_val, obs, finished
 
-
+##Works out each action's advantage: better or worse than the critic expected?
 def compute_gae(batch, last_val, gamma=0.99, lam=0.95):
     """Generalized Advantage Estimation: how much better each action did than the critic expected."""
     rew, val, done = batch["rew"], batch["val"], batch["done"]
@@ -111,6 +112,8 @@ def compute_gae(batch, last_val, gamma=0.99, lam=0.95):
     return batch
 
 
+
+##The clipped PPO loss, 10 epochs × minibatches of 64, Adam, gradient clipping 0.5
 def ppo_update(net, optimizer, batch, epochs=10, minibatch_size=64, clip=0.2, vf_coef=0.5, ent_coef=0.0, max_grad_norm=0.5):
     """PPO clipped-objective update (Schulman et al. 2017). Returns average training stats."""
     n = len(batch["rew"])
