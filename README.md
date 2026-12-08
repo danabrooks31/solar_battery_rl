@@ -18,7 +18,7 @@ CityLearn ships a rule-based controller (RBC) that charges from solar surplus an
 learns, each hour, a small correction to it (at most ±0.2 of the battery's power) for all five batteries at once:
 
 - **Input:** 47 numbers each hour: time of day and year, weather now and forecast, electricity price now and forecast, grid carbon intensity, and each home's demand, solar, battery charge and net grid use (44 from CityLearn; the time features become sine/cosine pairs, giving 47).
-- **Output:** one correction per battery, added to the RBC's action.
+- **Output:** 5 numbers each hour, one correction per home battery. Each correction is multiplied by 0.2 and added to the rule-based controller's action for that battery, then clipped to the allowed range (-1 = discharge at full rate, +1 = charge at full rate). So the agent can only nudge the RBC's decision by up to about ±20% of full power. It cannot replace it.
 - **Training:** custom PPO (actor-critic), 50 simulated years, with my own reward: −(grid import) × (price / mean price + carbon / mean carbon).
 
 **Result:** the best agent beats the RBC on cost, carbon and grid shape, both on the five training homes (score 0.872 vs
