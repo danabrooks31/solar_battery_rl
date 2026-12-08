@@ -1,63 +1,181 @@
-# Solar Battery RL: AI Battery Manager for a Solar Neighborhood
+# Solar Battery RL: learning to improve a home-battery rule
 
-A reinforcement-learning agent that decides, hour by hour, when homes with solar panels should charge or discharge their batteries, to cut electricity cost and carbon emissions. Evaluated on the CityLearn Challenge 2022 neighborhood and compared against the challenge's published baselines.
+A reinforcement-learning agent that manages the batteries of five solar-powered homes, hour by hour, to cut
+electricity cost and carbon emissions. It is built on the CityLearn Challenge 2022 benchmark and learns a small
+correction on top of CityLearn's rule-based controller (residual RL), trained with a PPO implementation written for
+this project.
 
-**Research question:** Can a reinforcement-learning agent that sees short-term forecasts of solar and demand cut a neighborhood's electricity cost and carbon emissions more than the CityLearn Challenge 2022 baselines?
+**Live demo:** https://solar-battery-rl.streamlit.app/ (free hosting: if it shows a "wake up" button, click it and wait about a minute)
 
 ## What it Does
 
-_TODO (one paragraph): the problem, what the agent controls, what it sees, how it is trained (custom PPO + forecaster), and the headline result._
+Five homes in Fontana, California (CityLearn Challenge 2022 data) each have rooftop solar and a home battery. They pay a
+time-of-use tariff: about $0.21-0.22/kWh most of the day and $0.40-0.54/kWh from 4 to 9 pm. Solar peaks at midday, so a battery
+that stores energy at the right times can lower both the bill and the grid's carbon emissions.
 
-The homes pay a time-of-use tariff: about $0.21/kWh most of the day, but $0.40 to $0.54/kWh from 4 to 9 pm (1,825 peak hours a year). Their solar peaks at midday, when power is cheap, so a battery that stores midday solar and spends it in the evening peak can cut bills and grid carbon.
+CityLearn ships a rule-based controller (RBC) that charges from solar surplus and discharges to cover the home's own use
+([what it does, with its source code](docs/rbc_reference.md)). It ignores price and carbon. My agent keeps that rule and
+learns, each hour, a small correction to it (at most ±0.2 of the battery's power) for all five batteries at once:
+
+- **Input:** 47 numbers each hour (time of day, weather, price, grid carbon intensity, each home's demand, solar and battery charge).
+- **Output:** one correction per battery, added to the RBC's action.
+- **Training:** custom PPO (actor-critic), 50 simulated years, with my own reward: −(grid import) × (price / mean price + carbon / mean carbon).
+
+**Result:** the best agent beats the RBC on cost, carbon and grid shape, both on the five training homes (score 0.872 vs
+0.877) and on five homes it never saw (0.864 vs 0.871). In money, it saves about $60 a year on top of the RBC (0.9%).
+The gain depends on the random seed: averaged over 18 training runs, the method ties the RBC (0.878). The project also
+includes a 1-6 hour load and solar forecaster (LightGBM vs a neural network) and an interactive dashboard.
+
+## How I Got Here (step by step)
+
+Every run, with numbers, is in [docs/experiments.md](docs/experiments.md). The path in short:
+
+1. **Baselines.** No control 1.000, random 1.854, CityLearn's rule-based controller (RBC) 0.877. The RBC is the bar to beat.
+2. **PPO from scratch (Stable-Baselines3).** With CityLearn's default reward it learned nothing useful, because that
+   reward ignores price and carbon. With my cost + carbon reward it improved cost a little but stayed near no control
+   (about 0.99), even after 100 simulated years.
+3. **Residual RL.** Instead of replacing the RBC, the agent learns a correction to it. First tries were worse than the
+   RBC (0.928, then 0.894); a reward check showed the reward was right and the training was the problem.
+4. **My own PPO.** I wrote PPO from scratch so I could see inside it. A test (no noise / average action / random action:
+   0.877 / 0.904 / 0.933) showed that exploration noise was drowning out the small correction.
+5. **The fix: less noise + learning-rate decay.** 0.904 to 0.881. Training 3x longer made it worse (0.886), so I kept 50 years.
+6. **18-run sweep on the cluster** (noise x correction size x seed). Mean 0.878, best 0.872. The random seed mattered
+   more than any setting.
+7. **Ramp-penalty reward** (to smooth the grid), tested at all 18 settings: no effect.
+8. **Unseen homes (phase 2).** Best agent 0.864 vs RBC 0.871, better on all three metrics; it was also the best of all
+   18 models there, so the pick was not luck.
+9. **Error analysis.** The agent saves about $60 a year by cycling the batteries more deeply: it uses stored energy at
+   night and in the evening peak and refills at midday. Carbon is 0.7% lower.
+10. **Forecaster.** LightGBM and a neural net predict load and solar 1-6 hours ahead, beating simple guesses by 10-57%.
+11. **Perfect-forecast test.** Giving the agent the true future changed nothing (0.879 vs 0.878), so the limit is how
+    big a correction it may make, not what it knows.
+12. **Dashboard** deployed to Streamlit Cloud so anyone can compare the controllers week by week.
 
 ## Quick Start
 
-_TODO: install, evaluate, train and dashboard commands._ Full setup in [SETUP.md](SETUP.md).
+    git clone https://github.com/danabrooks31/solar_battery_rl.git
+    cd solar_battery_rl
+    python3 -m venv .venv && source .venv/bin/activate
+    pip install -r requirements.txt          # macOS: run `brew install libomp` first
+
+    python src/eval_ood.py                    # headline results with the saved model (~2 min)
+    streamlit run src/app.py                  # dashboard in the browser
+
+`eval_ood.py` should print RBC 0.877 / agent 0.872 on phase 1 and RBC 0.871 / agent 0.864 on phase 2. Training,
+sweeps, the forecaster and every other result: see [SETUP.md](SETUP.md).
 
 ## Video Links
 
 - Demo (3-5 min): _TODO_
 - Technical walkthrough (5-10 min): _TODO_
 
-## Method
-
-**Environment.** CityLearn 3.9.3, CityLearn Challenge 2022 phase 1 data (5 buildings with
-solar panels and batteries). One central agent controls all 5 batteries, one action per hour.
-
-**Learner.** PPO (Stable-Baselines3), an actor-critic method: the actor chooses battery
-actions and the critic predicts future reward to reduce learning noise. Rewards are
-normalized (VecNormalize).
-
-**Reward.** Our own cost+carbon reward: −grid import × (price / mean price + carbon / mean
-carbon). CityLearn's default reward ignores price and carbon, and PPO trained on it matched
-no-control (see docs/experiments.md).
-
-**Residual RL.** Pure PPO plateaued near no-control (score ≈ 0.99). So the policy outputs a
-bounded correction to CityLearn's rule-based controller: action = RBC + 0.5 × PPO
-(residual policy learning; Silver et al. 2018, Johannink et al. 2019). Learning starts at
-the RBC's score (0.877), and we credit RL only for improvement beyond it.
-
 ## Evaluation
 
-All policies are run for one simulated year (8,759 hourly steps) on the CityLearn Challenge 2022 `phase_1` homes (5 homes, Fontana, CA) with CityLearn 3.9.3, and scored with the challenge's metrics. Each metric is normalized to the same homes with no battery control (1.0 = no change; lower is better):
+Each controller runs one simulated year (8,759 hours) with CityLearn 3.9.3. Metrics are the 2022 challenge's, each
+normalized to the same homes with no battery control (1.000 = no change, lower is better):
 
 - **C (cost):** total electricity cost
 - **G (carbon):** total grid carbon emissions
-- **D (grid):** mean of ramping and monthly (1 − load factor), i.e. how spiky grid demand is
-- **Score:** (C + G) / 2, the 2022 challenge score
+- **D (grid shape):** mean of ramping and monthly (1 − load factor); reported, not in the score
+- **Score:** (C + G) / 2
 
-| Policy | C (cost) | G (carbon) | D (grid) | Score |
-| --- | --- | --- | --- | --- |
-| No control | 1.000 | 1.000 | 1.000 | 1.000 |
-| Random (seed 0) | 1.819 | 1.890 | 4.534 | 1.854 |
-| Rule-based (CityLearn RBCBasicPolicy) | 0.861 | 0.893 | 1.045 | 0.877 |
-| SB3 PPO | _TODO_ | | | |
-| Custom PPO | _TODO_ | | | |
-| Custom PPO + forecaster | _TODO_ | | | |
-| 2022 participant median ([Nweye et al. 2023](https://proceedings.mlr.press/v220/nweye23a/nweye23a.pdf)) | 0.792 | 0.940 | 0.996 | 0.907 |
+**Training homes (phase 1, Buildings 1-5)**
 
-**Key findings so far**
-- The rule-based controller cuts cost 14% and carbon 11%, but makes grid demand spikier (D = 1.045). Our RL agent aims to beat its score of 0.877 while keeping D below 1.0.
-- The rule-based score (0.877) already beats the 2022 participant median (0.907). That comparison is approximate (CityLearn 3.9.3 vs. 1.3.6 used in the challenge, and training homes vs. held-out homes), so the main target is the rule-based controller.
+| Controller | C | G | D | Score |
+|---|---|---|---|---|
+| No battery control | 1.000 | 1.000 | 1.000 | 1.000 |
+| Random actions (seed 0) | 1.819 | 1.890 | 4.534 | 1.854 |
+| Rule-based controller (RBC) | 0.861 | 0.893 | 1.045 | 0.877 |
+| SB3 PPO from scratch (100 years) | 0.970 | 1.014 | 1.047 | 0.992 |
+| SB3 PPO + residual on the RBC (scale 0.2) | 0.873 | 0.915 | 1.054 | 0.894 |
+| Custom PPO + residual, mean of 18 runs | | | 1.037-1.046 | 0.878 |
+| **Custom PPO + residual, best run** | **0.856** | **0.888** | **1.037** | **0.872** |
 
-Raw results: [`docs/baseline_results.json`](docs/baseline_results.json). Data notes: [`docs/data_notes.md`](docs/data_notes.md).
+**Unseen homes (phase 2, Buildings 6-10, no retraining)**
+
+| Controller | C | G | D | Score |
+|---|---|---|---|---|
+| Rule-based controller (RBC) | 0.855 | 0.888 | 1.047 | 0.871 |
+| Custom PPO + residual, mean of 18 runs | | | | 0.870 (11 of 18 beat the RBC) |
+| **Custom PPO + residual, best run** | **0.848** | **0.881** | **1.037** | **0.864** |
+
+The best run was chosen on phase 1 and is also the best of all 18 on phase 2, so the choice is not just lucky on the
+training homes. Phase 3 (7 homes) is not tested: the central agent is built for exactly 5 batteries.
+
+**Comparison with the paper.** The challenge paper ([Nweye et al. 2023](https://proceedings.mlr.press/v220/nweye23a/nweye23a.pdf))
+reports a participant median of 0.907, but that number averages C, G and D on the phase 3 homes with an older CityLearn
+version, so it is not comparable with the scores above. I re-ran the paper's rule-based baseline in the same simulator
+instead; the agent beats it on all three metrics on both phases.
+
+**What the experiments showed** (full log with every run: [docs/experiments.md](docs/experiments.md))
+
+| Change from the final system | Score | Effect |
+|---|---|---|
+| Final system (3 seeds) | 0.878 (best 0.872) | reference |
+| Remove the residual (agent sets the whole action) | 0.992-1.000 | much worse ([chart](docs/figures/std_ablation.png)) |
+| More exploration noise, no learning-rate decay | 0.904 | worse ([chart](docs/figures/noise_decay.png)) |
+| Train 3x longer | 0.886 vs 0.881 | worse |
+| Less noise or a smaller correction (18-run sweep) | 0.878-0.880 | none; the seed matters more ([chart](docs/figures/sweep1_scores.png)) |
+| Add a ramp penalty to the reward (18 paired runs) | 0.878 | none ([chart](docs/figures/ramp_pairs.png)) |
+| Give the agent perfect forecasts | 0.879 | none |
+| Use Stable-Baselines3's PPO instead of mine | 0.894 vs 0.904 | same range |
+
+- **What mattered:** the residual structure and low exploration noise with learning-rate decay.
+- **What did not:** reward shaping, perfect forecasts, longer training. Since even perfect information does not help,
+  the limit is the size of the correction the agent may make, not what it knows.
+
+**Where the gain comes from** ([saving by hour](docs/figures/saving_by_hour.png), [battery cycle](docs/figures/battery_cycle.png),
+[carbon by hour](docs/figures/carbon_by_hour.png))
+
+- Cost: RBC $6,791 a year, agent $6,731 (no control: about $7,890).
+- The agent cycles the batteries more deeply: it uses stored energy at night and in the evening peak, and refills more at
+  midday, sometimes from the grid. It saves money in all 12 months.
+- Carbon: 3,691 kg vs 3,664 kg CO2 a year (0.7% less); slightly worse in January and December, when night power is cleaner.
+
+**Forecaster** (standalone, `src/forecast.py`; trained on phase 1 homes, tested on phase 2; error in kWh, lower is better)
+
+| Target | Best simple guess | LightGBM | Neural net (MLP) |
+|---|---|---|---|
+| Load, 1 h ahead | 0.509 | 0.457 | 0.463 |
+| Solar, 1 h ahead | 0.166 | 0.071 | 0.072 |
+| Solar, 6 h ahead | 0.166 | 0.132 | 0.135 |
+
+Both models beat the simple guesses (persistence and same hour yesterday) at every horizon from 1 to 6 hours, by 10-19%
+for load and 21-57% for solar; the two models tie. Full table: [docs/forecast_mae.csv](docs/forecast_mae.csv).
+
+**Limitations:** small gain (about $60 a year) that depends on the seed; one neighborhood and one year of data;
+phase 3 not tested; a different CityLearn version from the 2022 challenge.
+
+## Method
+
+- **Environment:** CityLearn 3.9.3, `citylearn_challenge_2022_phase_1` (training) and `_phase_2` (testing). One central
+  agent controls all five batteries, one action per hour.
+- **Residual policy:** final action = RBC action + 0.2 × agent output (residual policy learning, Silver et al. 2018).
+  The agent's last layer starts near zero, so training starts very close to the RBC (a zero correction reproduces
+  the RBC's 0.877 exactly).
+- **Custom PPO** (`src/ppo.py`, `src/train_ppo.py`): actor and critic networks (2 × 64, LayerNorm + tanh), learned
+  Gaussian exploration noise, generalized advantage estimation, clipped PPO updates with Adam, and a learning rate that
+  decays to zero. Settings follow the PPO paper and Stable-Baselines3's defaults; the additions are the residual set-up,
+  LayerNorm, low starting noise and learning-rate decay.
+- **Selection:** an 18-run sweep (noise × correction size × seed) on the Duke CS cluster; the best run was checked on the
+  unseen phase 2 homes, together with all 18 models.
+
+## Repository Layout
+
+| Path | Contents |
+|---|---|
+| `src/` | environment set-up, rewards, residual wrapper, custom PPO, training, evaluation, forecaster, plots, dashboard |
+| `docs/` | experiment log, RBC reference, figures, forecaster results |
+| `models/` | the trained best model (`best_residual_ppo.pt`) |
+| `cluster/` | logs and models from the three cluster sweeps |
+| `data/`, `notebooks/`, `videos/` | notes (CityLearn downloads the data itself) |
+
+## Contributions
+
+Solo project. AI tool use is described in [ATTRIBUTION.md](ATTRIBUTION.md).
+
+## References
+
+- K. Nweye et al., "The CityLearn Challenge 2022: Overview, Results, and Lessons Learned," PMLR 220, 2023.
+- J. Schulman et al., "Proximal Policy Optimization Algorithms," arXiv:1707.06347, 2017.
+- T. Silver et al., "Residual Policy Learning," arXiv:1812.06298, 2018.
