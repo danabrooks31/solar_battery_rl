@@ -22,11 +22,11 @@ def run_year(policy):
     return total, result["score"]
 
 
-model = PPO.load("models/sb3_ppo_costcarbon_std-1.0_res0.2_lr0.0001_ep200_seed0.zip")
+model = PPO.load("models/sb3_ppo_costcarbon_std-1.0_res0.2_lr0.0001_ep200_seed0.zip")  # the trained SB3 residual model
 zero = np.zeros(model.action_space.shape)
 
-rbc_reward, rbc_score = run_year(lambda obs: zero)
-ppo_reward, ppo_score = run_year(lambda obs: model.predict(obs, deterministic=True)[0])
+rbc_reward, rbc_score = run_year(lambda obs: zero)  # zero correction = the rule alone
+ppo_reward, ppo_score = run_year(lambda obs: model.predict(obs, deterministic=True)[0])  # the trained agent
 
-print(f"RBC only:      reward={rbc_reward:,.0f}  score={rbc_score:.3f}")
+print(f"RBC only:      reward={rbc_reward:,.0f}  score={rbc_score:.3f}")  # if PPO is worse on its OWN reward, training failed (not the reward)
 print(f"Residual PPO:  reward={ppo_reward:,.0f}  score={ppo_score:.3f}")

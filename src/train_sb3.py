@@ -21,7 +21,7 @@ STEPS_PER_YEAR = 8759
 
 
 def make_sb3_env(dataset=DEFAULT_DATASET, reward="default", residual=False, scale=0.5, ramp_weight=0.5):
-    env = CityLearnEnv(dataset, central_agent=True)
+    env = CityLearnEnv(dataset, central_agent=True)  # one agent controls all 5 batteries
     if reward in ("costcarbon", "costcarbonramp"):
         b = env.buildings[0]
         means = dict(
@@ -29,12 +29,12 @@ def make_sb3_env(dataset=DEFAULT_DATASET, reward="default", residual=False, scal
             mean_carbon=float(b.carbon_intensity.carbon_intensity.mean()),
         )
         if reward == "costcarbon":
-            env.reward_function = CostCarbonReward(env.get_metadata(), **means)
+            env.reward_function = CostCarbonReward(env.get_metadata(), **means)  # my reward instead of CityLearn's default
         else:
             env.reward_function = CostCarbonRampReward(env.get_metadata(), ramp_weight=ramp_weight, **means)
     if residual:
-        env = ResidualRBCWrapper(env, scale=scale)
-    env = NormalizedObservationWrapper(env)
+        env = ResidualRBCWrapper(env, scale=scale)  # residual mode: rule + correction
+    env = NormalizedObservationWrapper(env)  # scale observations (and sin/cos for time)
     env = StableBaselines3Wrapper(env)
     return env
 
@@ -44,7 +44,7 @@ def evaluate_model(model, dataset=DEFAULT_DATASET, residual=False, scale=0.5):  
     obs, _ = env.reset(seed=0)
     done = False
     while not done:
-        action, _ = model.predict(obs, deterministic=True)
+        action, _ = model.predict(obs, deterministic=True)  # score with no exploration noise
         obs, reward, terminated, truncated, _ = env.step(action)
         done = terminated or truncated
     result = score(env.unwrapped.evaluate())
@@ -66,11 +66,11 @@ def main():
     res_tag = f"_res{args.scale}" if args.residual else ""
     run_name = f"sb3_ppo_{args.reward}_std{args.log_std_init}{res_tag}_lr{args.lr}_ep{args.episodes}_seed{args.seed}"    
     env = DummyVecEnv([lambda: Monitor(make_sb3_env(reward=args.reward, residual=args.residual, scale=args.scale))])    
-    env = VecNormalize(env, norm_obs=False, norm_reward=True, gamma=0.99)
+    env = VecNormalize(env, norm_obs=False, norm_reward=True, gamma=0.99)  # scale rewards so training is stable
     # [RUBRIC #9] Compared approaches: library PPO (Stable-Baselines3) vs my own PPO (ppo.py), same task
     model = PPO("MlpPolicy", env, seed=args.seed, verbose=1, stats_window_size=5, learning_rate=args.lr, policy_kwargs=dict(log_std_init=args.log_std_init))
     model.set_logger(configure(f"runs/{run_name}", ["stdout", "csv"]))
-    model.learn(total_timesteps=args.episodes * STEPS_PER_YEAR)
+    model.learn(total_timesteps=args.episodes * STEPS_PER_YEAR)  # one episode = one simulated year
     model.save(f"models/{run_name}.zip")
     env.close()
 

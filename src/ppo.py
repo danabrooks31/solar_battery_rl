@@ -29,16 +29,16 @@ class ActorCritic(nn.Module):
 
     def __init__(self, obs_dim, act_dim, log_std_init=-1.0):
         super().__init__()
-        self.actor = mlp(obs_dim, act_dim)
-        self.critic = mlp(obs_dim, 1)
-        self.log_std = nn.Parameter(torch.full((act_dim,), log_std_init))
+        self.actor = mlp(obs_dim, act_dim)  # actor: observation -> mean action
+        self.critic = mlp(obs_dim, 1)  # critic: observation -> expected return
+        self.log_std = nn.Parameter(torch.full((act_dim,), log_std_init))  # learned noise level (exploration)
         ##This makes the actor's last layer start with tiny weights, so at the very start the agent outputs about 0. Combined with the residual wrapper, that means training starts at the RBC instead of at random behavior.
         nn.init.orthogonal_(self.actor[-1].weight, gain=0.01)
         nn.init.zeros_(self.actor[-1].bias)
 
     def dist(self, obs):
         mean = self.actor(obs)
-        return Normal(mean, self.log_std.exp())
+        return Normal(mean, self.log_std.exp())  # Gaussian policy pi_theta(a|s)
 
     def value(self, obs):
         return self.critic(obs).squeeze(-1)
@@ -62,7 +62,7 @@ class RewardScaler:
         self.var += (delta * (self.ret - self.mean) - self.var) / self.count
         if done:
             self.ret = 0.0
-        return float(np.clip(reward / (np.sqrt(self.var) + 1e-8), -10, 10))
+        return float(np.clip(reward / (np.sqrt(self.var) + 1e-8), -10, 10))  # scale rewards to about unit size
 
 # [RUBRIC #1] Developed PPO from scratch: rollout collection with the current policy
 def collect_rollout(env, net, obs, n_steps, scaler):
@@ -73,9 +73,9 @@ def collect_rollout(env, net, obs, n_steps, scaler):
         obs_t = torch.as_tensor(obs, dtype=torch.float32)
         with torch.no_grad():
             d = net.dist(obs_t)
-            act = d.sample()
-            logp = d.log_prob(act).sum()
-            val = net.value(obs_t)
+            act = d.sample()  # explore: sample an action from the Gaussian
+            logp = d.log_prob(act).sum()  # remember its probability for the PPO ratio
+            val = net.value(obs_t)  # critic's guess, used for advantages
         env_act = np.clip(act.numpy(), env.action_space.low, env.action_space.high)
         next_obs, reward, terminated, truncated, info = env.step(env_act)
         done = terminated or truncated
@@ -107,11 +107,11 @@ def compute_gae(batch, last_val, gamma=0.99, lam=0.95):
     for t in reversed(range(n)):
         next_val = last_val if t == n - 1 else val[t + 1]
         not_done = 1.0 - done[t]
-        delta = rew[t] + gamma * next_val * not_done - val[t]
-        next_adv = delta + gamma * lam * not_done * next_adv
+        delta = rew[t] + gamma * next_val * not_done - val[t]  # TD error: r + gamma*V(next) - V(now)
+        next_adv = delta + gamma * lam * not_done * next_adv  # GAE: discounted sum of TD errors
         adv[t] = next_adv
     batch["adv"] = adv
-    batch["ret"] = adv + val
+    batch["ret"] = adv + val  # targets for the critic
     return batch
 
 
@@ -120,7 +120,7 @@ def compute_gae(batch, last_val, gamma=0.99, lam=0.95):
 def ppo_update(net, optimizer, batch, epochs=10, minibatch_size=64, clip=0.2, vf_coef=0.5, ent_coef=0.0, max_grad_norm=0.5):
     """PPO clipped-objective update (Schulman et al. 2017). Returns average training stats."""
     n = len(batch["rew"])
-    adv = (batch["adv"] - batch["adv"].mean()) / (batch["adv"].std() + 1e-8)
+    adv = (batch["adv"] - batch["adv"].mean()) / (batch["adv"].std() + 1e-8)  # normalize advantages
     stats = {"policy_loss": [], "value_loss": [], "entropy": [], "approx_kl": [], "clip_frac": []}
     for _ in range(epochs):
         idx = torch.randperm(n)
@@ -129,12 +129,12 @@ def ppo_update(net, optimizer, batch, epochs=10, minibatch_size=64, clip=0.2, vf
             d = net.dist(batch["obs"][mb])
             new_logp = d.log_prob(batch["act"][mb]).sum(-1)
             log_ratio = new_logp - batch["logp"][mb]
-            ratio = torch.exp(log_ratio)
+            ratio = torch.exp(log_ratio)  # new policy prob / old policy prob
 
             unclipped = ratio * adv[mb]
-            clipped = torch.clamp(ratio, 1 - clip, 1 + clip) * adv[mb]
-            policy_loss = -torch.min(unclipped, clipped).mean()
-            value_loss = ((net.value(batch["obs"][mb]) - batch["ret"][mb]) ** 2).mean()
+            clipped = torch.clamp(ratio, 1 - clip, 1 + clip) * adv[mb]  # clip the ratio to [0.8, 1.2]
+            policy_loss = -torch.min(unclipped, clipped).mean()  # PPO: take the more pessimistic of the two
+            value_loss = ((net.value(batch["obs"][mb]) - batch["ret"][mb]) ** 2).mean()  # critic learns to predict returns
             entropy = d.entropy().sum(-1).mean()
             loss = policy_loss + vf_coef * value_loss - ent_coef * entropy
 
@@ -143,13 +143,13 @@ def ppo_update(net, optimizer, batch, epochs=10, minibatch_size=64, clip=0.2, vf
             # [RUBRIC #15] Gradient clipping (3 pts): caps the gradient norm at 0.5 so one bad minibatch can't
             # make a huge update (training stability)
             nn.utils.clip_grad_norm_(net.parameters(), max_grad_norm)
-            optimizer.step()
+            optimizer.step()  # Adam update
 
             with torch.no_grad():
                 stats["policy_loss"].append(policy_loss.item())
                 stats["value_loss"].append(value_loss.item())
                 stats["entropy"].append(entropy.item())
-                stats["approx_kl"].append(((ratio - 1) - log_ratio).mean().item())
+                stats["approx_kl"].append(((ratio - 1) - log_ratio).mean().item())  # how far the policy moved (should stay small)
                 stats["clip_frac"].append(((ratio - 1).abs() > clip).float().mean().item())
     return {k: float(np.mean(v)) for k, v in stats.items()}
 

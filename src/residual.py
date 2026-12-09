@@ -16,11 +16,11 @@ class ResidualRBCWrapper(gym.ActionWrapper):
 
     def __init__(self, env, scale=0.5):
         super().__init__(env)
-        self.rbc = RBCBasicPolicy(env)
-        self.scale = scale
+        self.rbc = RBCBasicPolicy(env)  # the rule the agent corrects
+        self.scale = scale  # 0.2 in the final model
 
     def action(self, action):
-        rbc_action = np.array(self.rbc.predict(self.env.unwrapped.observations)[0])
-        correction = self.scale * np.array(action[0])
+        rbc_action = np.array(self.rbc.predict(self.env.unwrapped.observations)[0])  # what the rule would do this hour
+        correction = self.scale * np.array(action[0])  # my PPO's output, scaled down
         space = self.env.action_space[0]
-        return [np.clip(rbc_action + correction, space.low, space.high)]
+        return [np.clip(rbc_action + correction, space.low, space.high)]  # final action = rule + correction, kept in [-1, 1]

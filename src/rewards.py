@@ -19,12 +19,12 @@ class CostCarbonReward(RewardFunction):
     def calculate(self, observations):
         reward_list = []
         for o in observations:
-            grid_import = max(o["net_electricity_consumption"], 0)
-            price = o["electricity_pricing"] / self.mean_price
-            carbon = o["carbon_intensity"] / self.mean_carbon
-            reward_list.append(-grid_import * (price + carbon))
+            grid_import = max(o["net_electricity_consumption"], 0)  # only electricity BOUGHT counts (selling is 0)
+            price = o["electricity_pricing"] / self.mean_price  # price relative to its yearly average
+            carbon = o["carbon_intensity"] / self.mean_carbon  # carbon relative to its yearly average
+            reward_list.append(-grid_import * (price + carbon))  # negative: buying expensive/dirty power is punished
         if self.central_agent:
-            return [sum(reward_list)]
+            return [sum(reward_list)]  # one agent controls all 5 homes: add them up
         return reward_list
 
 # [RUBRIC #6] Ablation 1 of 2 (7 pts): same reward + a penalty on sudden jumps in grid use.
@@ -44,10 +44,10 @@ class CostCarbonRampReward(CostCarbonReward):
 
     def calculate(self, observations):
         rewards = super().calculate(observations)
-        net = sum(o["net_electricity_consumption"] for o in observations)
-        ramp = 0.0 if self.prev_net is None else abs(net - self.prev_net)
+        net = sum(o["net_electricity_consumption"] for o in observations)  # whole neighbourhood's grid use this hour
+        ramp = 0.0 if self.prev_net is None else abs(net - self.prev_net)  # how much it jumped since last hour
         self.prev_net = net
-        penalty = self.ramp_weight * ramp
+        penalty = self.ramp_weight * ramp  # bigger jumps = bigger penalty
         if self.central_agent:
             return [rewards[0] - penalty]
         return [r - penalty / len(rewards) for r in rewards]

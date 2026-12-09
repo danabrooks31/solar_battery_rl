@@ -28,7 +28,7 @@ def evaluate_policy(net, residual, scale, oracle=False):  # NEW: oracle argument
     done = False
     while not done:
         with torch.no_grad():
-            mean = net.actor(torch.as_tensor(obs, dtype=torch.float32))
+            mean = net.actor(torch.as_tensor(obs, dtype=torch.float32))  # evaluation uses the mean action: no noise
         action = np.clip(mean.numpy(), env.action_space.low, env.action_space.high)
         obs, _, terminated, truncated, _ = env.step(action)
         done = terminated or truncated
@@ -71,12 +71,12 @@ def main():
         env = OracleForecastWrapper(env)
     env = Monitor(env)
     obs, _ = env.reset(seed=args.seed)
-    net = ActorCritic(env.observation_space.shape[0], env.action_space.shape[0], args.log_std_init)
-    optimizer = torch.optim.Adam(net.parameters(), lr=args.lr)
+    net = ActorCritic(env.observation_space.shape[0], env.action_space.shape[0], args.log_std_init)  # 47 observations in, 5 battery actions out
+    optimizer = torch.optim.Adam(net.parameters(), lr=args.lr)  # Adam optimizer
     scaler = RewardScaler()
 
 
-    n_iters = int(np.ceil(args.episodes * STEPS_PER_YEAR / N_STEPS))
+    n_iters = int(np.ceil(args.episodes * STEPS_PER_YEAR / N_STEPS))  # number of 2,048-hour updates
     ep_returns = []
     with open(f"runs/{run_name}/progress.csv", "w", newline="") as f:
         writer = csv.writer(f)
@@ -87,12 +87,12 @@ def main():
             # With less exploration noise it took the score from 0.904 to 0.881 (docs/figures/noise_decay.png)
             if args.lr_decay:
                 for group in optimizer.param_groups:
-                    group["lr"] = args.lr * (1 - it / n_iters)
-            batch, last_val, obs, finished = collect_rollout(env, net, obs, N_STEPS, scaler)
+                    group["lr"] = args.lr * (1 - it / n_iters)  # learning rate shrinks linearly to 0
+            batch, last_val, obs, finished = collect_rollout(env, net, obs, N_STEPS, scaler)  # 1. play 2,048 hours with the current policy
             ep_returns.extend(finished)
-            batch = compute_gae(batch, last_val)
+            batch = compute_gae(batch, last_val)  # 2. work out advantages
             ev = explained_variance(batch["val"], batch["ret"])
-            s = ppo_update(net, optimizer, batch)
+            s = ppo_update(net, optimizer, batch)  # 3. clipped PPO update
             steps = (it + 1) * N_STEPS
             ep_mean = float(np.mean(ep_returns[-5:])) if ep_returns else ""
             std = net.log_std.exp().mean().item()
@@ -102,7 +102,7 @@ def main():
                 print(f"year {len(ep_returns):>3}  ep_rew_mean={ep_mean:,.0f}  expl_var={ev:.2f}  " f"kl={s['approx_kl']:.4f}  clip={s['clip_frac']:.2f}  std={std:.3f}")
     env.close()
 
-    torch.save(net.state_dict(), f"models/{run_name}.pt")
+    torch.save(net.state_dict(), f"models/{run_name}.pt")  # save the trained model
     r = evaluate_policy(net, args.residual, args.scale, args.oracle)  # NEW: pass oracle
     print(f"{run_name}  C={r['C']:.3f} G={r['G']:.3f} D={r['D']:.3f} score={r['score']:.3f}")
 

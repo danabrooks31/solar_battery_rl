@@ -20,9 +20,9 @@ class OracleForecastWrapper(gym.ObservationWrapper):
         self.net_demand = []
         for b in city.buildings:
             sim = b.energy_simulation
-            load = np.asarray(sim.non_shiftable_load, dtype=np.float32)
-            solar = np.asarray(sim.solar_generation, dtype=np.float32) * b.pv.nominal_power / 1000
-            self.net_demand.append(load - solar)
+            load = np.asarray(sim.non_shiftable_load, dtype=np.float32)  # each home's true future demand
+            solar = np.asarray(sim.solar_generation, dtype=np.float32) * b.pv.nominal_power / 1000  # and true future solar (kWh)
+            self.net_demand.append(load - solar)  # net demand = what the grid must supply
         n_extra = len(self.net_demand) * len(horizons)
         low = np.concatenate([env.observation_space.low, np.full(n_extra, -np.inf)]).astype(np.float32)
         high = np.concatenate([env.observation_space.high, np.full(n_extra, np.inf)]).astype(np.float32)
@@ -30,6 +30,6 @@ class OracleForecastWrapper(gym.ObservationWrapper):
 
     def observation(self, obs):
         t = self.env.unwrapped.time_step
-        extra = [series[min(t + h, len(series) - 1)] / SCALE_KWH
+        extra = [series[min(t + h, len(series) - 1)] / SCALE_KWH  # look ahead 1, 3 and 6 hours
                  for series in self.net_demand for h in self.horizons]
-        return np.concatenate([np.asarray(obs, dtype=np.float32), np.asarray(extra, dtype=np.float32)])
+        return np.concatenate([np.asarray(obs, dtype=np.float32), np.asarray(extra, dtype=np.float32)])  # add the 15 perfect forecasts to the observation
