@@ -33,8 +33,8 @@ sweeps, the forecaster and every other result: see [SETUP.md](SETUP.md).
 
 ## Video Links
 
-- Demo (4:37): [videos/demo.mp4](videos/demo.mp4): the problem, the live dashboard and the results, no code
-- Technical walkthrough (9:51): [videos/walkthrough.mp4](videos/walkthrough.mp4): the RL set-up, the code, every experiment and its result
+- Demo (4:37): [videos/demo.mp4](videos/demo.mp4) · [YouTube](https://youtu.be/5NB5m6el8vY): the problem, the live dashboard and the results, no code
+- Technical walkthrough (9:51): [videos/walkthrough.mp4](videos/walkthrough.mp4) · [YouTube](https://youtu.be/Yu5E7AnSdRY): the RL set-up, the code, every experiment and its result
 
 ## Evaluation
 
