@@ -34,7 +34,7 @@ sweeps, the forecaster and every other result: see [SETUP.md](SETUP.md).
 ## Video Links
 
 - Demo (4:37): [videos/demo.mp4](videos/demo.mp4): the problem, the live dashboard and the results, no code
-- Technical walkthrough (5-10 min): _TODO_
+- Technical walkthrough (9:51): [videos/walkthrough.mp4](videos/walkthrough.mp4): the RL set-up, the code, every experiment and its result
 
 ## Evaluation
 
